@@ -28,8 +28,10 @@ class Fee extends Model
         return $this->belongsTo(Course::class);
     }
 
-    public function installments(): HasMany
-    {
-        return $this->hasMany(Installment::class)->orderBy('installment_no');
-    }
+    // NOTE: Installments now belong to StudentFee, not Fee
+    // Access installments through StudentFee model instead
+    // public function installments(): HasMany
+    // {
+    //     return $this->hasMany(Installment::class)->orderBy('installment_no');
+    // }
 }

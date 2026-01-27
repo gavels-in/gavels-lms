@@ -5,6 +5,7 @@ namespace App\Http\Middleware;
 use App\Models\Enrollment;
 use App\Models\Lesson;
 use App\Models\Payment;
+use App\Models\StudentFee;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -17,9 +18,9 @@ class CheckFeeStatus
         $lesson = $request->route('lesson');
         
         if (!$lesson instanceof Lesson) {
-            $lesson = Lesson::with('course.fee.installments')->find($lesson);
+            $lesson = Lesson::with('course')->find($lesson);
         } else {
-            $lesson->load('course.fee.installments');
+            $lesson->load('course');
         }
 
         if (!$lesson) {
@@ -31,17 +32,20 @@ class CheckFeeStatus
         $enrollment = Enrollment::where('user_id', Auth::id())
             ->where('course_id', $course->id)
             ->where('status', 'enrolled')
+            ->with('studentFee.installments')
             ->first();
 
         if (!$enrollment) {
             abort(403, 'You are not enrolled in this course.');
         }
 
-        if (!$course->fee) {
+        $studentFee = $enrollment->studentFee;
+
+        if (!$studentFee || $studentFee->installments->isEmpty()) {
             return $next($request);
         }
 
-        $installments = $course->fee->installments;
+        $installments = $studentFee->installments;
         $paidInstallments = Payment::where('user_id', Auth::id())
             ->whereIn('installment_id', $installments->pluck('id'))
             ->pluck('installment_id')

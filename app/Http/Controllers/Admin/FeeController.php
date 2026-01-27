@@ -8,18 +8,31 @@ use App\Models\Fee;
 use App\Models\Installment;
 use App\Models\LateFee;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 
 class FeeController extends Controller
 {
     public function index(Course $course)
     {
+        // Ensure user is admin (middleware should handle this, but double-check)
+        if (!Auth::check() || !Auth::user()->isAdmin()) {
+            abort(403, 'Only admins can access this page.');
+        }
+
         $fee = $course->fee;
-        $installments = $fee ? $fee->installments()->with('lateFee')->get() : collect();
+        // NOTE: Installments now belong to StudentFee, not Fee
+        // Course-level installments are templates only - actual installments are student-specific
+        $installments = collect(); // Empty collection since installments are accessed via StudentFee
         return view('admin.fees.index', compact('course', 'fee', 'installments'));
     }
 
     public function store(Request $request, Course $course)
     {
+        // Ensure user is admin
+        if (!Auth::user()->isAdmin()) {
+            abort(403, 'Only admins can create fees.');
+        }
+
         $validated = $request->validate([
             'total_amount' => ['required', 'numeric', 'min:0'],
         ]);
@@ -35,46 +48,53 @@ class FeeController extends Controller
 
     public function storeInstallment(Request $request, Course $course)
     {
-        $fee = $course->fee;
-        if (!$fee) {
-            return back()->with('error', 'Please set total fee first.');
+        // Ensure user is admin
+        if (!Auth::user()->isAdmin()) {
+            abort(403, 'Only admins can create installments.');
         }
 
-        $validated = $request->validate([
-            'installment_no' => ['required', 'integer', 'min:1'],
-            'amount' => ['required', 'numeric', 'min:0'],
-            'due_date' => ['required', 'date'],
-        ]);
-
-        Installment::updateOrCreate(
-            [
-                'fee_id' => $fee->id,
-                'installment_no' => $validated['installment_no'],
-            ],
-            [
-                'amount' => $validated['amount'],
-                'due_date' => $validated['due_date'],
-            ]
-        );
-
-        return back()->with('success', 'Installment added successfully.');
+        // NOTE: Course-level installments are no longer supported
+        // Installments must be created through StudentFee
+        return back()->with('error', 'Course-level installments are no longer supported. Create installments through Student Fee assignment.');
     }
 
     public function markPaid(Installment $installment)
     {
+        // Ensure user is admin
+        if (!Auth::user()->isAdmin()) {
+            abort(403, 'Only admins can mark installments as paid.');
+        }
+
         $installment->update(['status' => 'paid']);
         return back()->with('success', 'Installment marked as paid.');
     }
 
     public function deleteInstallment(Installment $installment)
     {
+        // Ensure user is admin
+        if (!Auth::user()->isAdmin()) {
+            abort(403, 'Only admins can delete installments.');
+        }
+
         $installment->delete();
         return back()->with('success', 'Installment deleted.');
     }
 
     public function storeLateFee(Request $request, Installment $installment)
     {
-        $isLastInstallment = $installment->installment_no === $installment->fee->installments->max('installment_no');
+        // Ensure user is admin
+        if (!Auth::user()->isAdmin()) {
+            abort(403, 'Only admins can configure late fees.');
+        }
+
+        // NOTE: Installments now belong to StudentFee
+        // Access installments through StudentFee->installments() instead
+        $studentFee = $installment->studentFee;
+        if (!$studentFee) {
+            return back()->with('error', 'Installment is not linked to a student fee.');
+        }
+        
+        $isLastInstallment = $installment->installment_no === $studentFee->installments->max('installment_no');
         if (!$isLastInstallment) {
             return back()->with('error', 'Late fee can only be set on the last installment.');
         }
@@ -97,7 +117,52 @@ class FeeController extends Controller
 
     public function deleteLateFee(LateFee $lateFee)
     {
+        // Ensure user is admin
+        if (!Auth::user()->isAdmin()) {
+            abort(403, 'Only admins can delete late fees.');
+        }
+
         $lateFee->delete();
         return back()->with('success', 'Late fee deleted.');
+    }
+
+    public function approveFee(Course $course)
+    {
+        if (!Auth::user()->isAdmin()) {
+            abort(403, 'Only admins can approve fees.');
+        }
+
+        $fee = $course->fee;
+        if (!$fee) {
+            return redirect()->route('admin.courses.fees.index', $course)
+                ->with('error', 'No fee record to approve.');
+        }
+
+        if (\Illuminate\Support\Facades\Schema::hasColumn($fee->getTable(), 'status')) {
+            $fee->forceFill(['status' => 'approved'])->save();
+        }
+
+        return redirect()->route('admin.courses.fees.index', $course)
+            ->with('success', 'Fee approved.');
+    }
+
+    public function rejectFee(Course $course)
+    {
+        if (!Auth::user()->isAdmin()) {
+            abort(403, 'Only admins can reject fees.');
+        }
+
+        $fee = $course->fee;
+        if (!$fee) {
+            return redirect()->route('admin.courses.fees.index', $course)
+                ->with('error', 'No fee record to reject.');
+        }
+
+        if (\Illuminate\Support\Facades\Schema::hasColumn($fee->getTable(), 'status')) {
+            $fee->forceFill(['status' => 'rejected'])->save();
+        }
+
+        return redirect()->route('admin.courses.fees.index', $course)
+            ->with('success', 'Fee rejected.');
     }
 }

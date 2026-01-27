@@ -13,6 +13,7 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->alias([
             'role' => \App\Http\Middleware\RoleGuard::class,
+            'role_only' => \App\Http\Middleware\RoleOnly::class,
             'super_admin' => \App\Http\Middleware\SuperAdminMiddleware::class,
             'admin' => \App\Http\Middleware\AdminMiddleware::class,
             'panchayat' => \App\Http\Middleware\PanchayatMiddleware::class,
@@ -22,6 +23,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'lesson.access' => \App\Http\Middleware\CheckLessonAccess::class,
             'fee.status' => \App\Http\Middleware\CheckFeeStatus::class,
             'guest' => \App\Http\Middleware\RedirectIfAuthenticated::class,
+            'block.super.admin.modifications' => \App\Http\Middleware\BlockSuperAdminModifications::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

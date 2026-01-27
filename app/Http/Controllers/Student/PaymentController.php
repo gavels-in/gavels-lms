@@ -4,7 +4,7 @@ namespace App\Http\Controllers\Student;
 
 use App\Http\Controllers\Controller;
 use App\Models\Enrollment;
-use App\Models\Installment;
+use App\Models\StudentInstallment;
 use App\Models\LateFee;
 use App\Models\Payment;
 use App\Models\RazorpaySetting;
@@ -15,27 +15,37 @@ use Razorpay\Api\Api;
 
 class PaymentController extends Controller
 {
-    public function pay(Installment $installment)
+    public function pay(StudentInstallment $installment)
     {
-        $enrollment = Enrollment::where('user_id', Auth::id())
-            ->where('course_id', $installment->fee->course_id)
-            ->where('status', 'enrolled')
-            ->first();
-
-        if (!$enrollment) {
-            abort(403, 'You are not enrolled in this course.');
+        if (!Auth::user()->isStudent()) {
+            abort(403, 'Only students can make payments.');
         }
 
-        if ($installment->status === 'paid') {
-            return back()->with('error', 'Installment already paid.');
+        $installment->load('studentFee.enrollment.user', 'studentFee.enrollment.course', 'studentFee.installments');
+        $studentFee = $installment->studentFee;
+        
+        if (!$studentFee) {
+            abort(404, 'Installment not found.');
+        }
+
+        if ($studentFee->enrollment->user_id !== Auth::id()) {
+            abort(403, 'You do not have access to this installment.');
+        }
+
+        $existingPayment = Payment::where('user_id', Auth::id())
+            ->where('installment_id', $installment->id)
+            ->first();
+
+        if ($existingPayment || $installment->status === 'paid') {
+            abort(403, 'This installment has already been paid.');
         }
 
         $paidInstallments = Payment::where('user_id', Auth::id())
-            ->whereIn('installment_id', $installment->fee->installments->pluck('id'))
+            ->whereIn('installment_id', $studentFee->installments->pluck('id'))
             ->pluck('installment_id')
             ->toArray();
 
-        $pendingInstallments = $installment->fee->installments
+        $pendingInstallments = $studentFee->installments
             ->where('status', 'pending')
             ->whereNotIn('id', $paidInstallments)
             ->sortBy('installment_no');
@@ -43,7 +53,7 @@ class PaymentController extends Controller
         $nextPending = $pendingInstallments->values()->first();
 
         if (!$nextPending || $nextPending->id !== $installment->id) {
-            return back()->with('error', 'You can only pay the next pending installment.');
+            abort(403, 'You can only pay the next pending installment in sequence.');
         }
 
         $settings = RazorpaySetting::getSettings();
@@ -51,12 +61,12 @@ class PaymentController extends Controller
             return back()->with('error', 'Payment gateway not configured.');
         }
 
-        $isLastInstallment = $installment->installment_no === $installment->fee->installments->max('installment_no');
+        $isLastInstallment = $installment->installment_no === $studentFee->installments->max('installment_no');
         $lateFee = null;
         $lateFeeAmount = 0;
 
         if ($isLastInstallment) {
-            $previousInstallments = $installment->fee->installments
+            $previousInstallments = $studentFee->installments
                 ->where('installment_no', '<', $installment->installment_no)
                 ->pluck('id')
                 ->toArray();
@@ -84,7 +94,7 @@ class PaymentController extends Controller
                 'notes' => [
                     'installment_id' => $installment->id,
                     'user_id' => Auth::id(),
-                    'course_id' => $installment->fee->course_id,
+                    'course_id' => $studentFee->enrollment->course_id,
                 ],
             ];
 

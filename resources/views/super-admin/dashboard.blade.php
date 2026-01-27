@@ -41,12 +41,29 @@
         .logout-btn:hover {
             background: #c82333;
         }
+        .btn {
+            display: inline-block;
+            padding: 10px 20px;
+            background: #4a90e2;
+            color: white;
+            text-decoration: none;
+            border-radius: 4px;
+            margin-top: 20px;
+            margin-right: 10px;
+            font-size: 14px;
+        }
+        .btn:hover {
+            background: #357abd;
+        }
     </style>
 </head>
 <body>
     <div class="container">
         <h1>Super Admin Dashboard</h1>
         <p>Welcome to the Super Admin dashboard.</p>
+        
+        <a href="{{ route('super-admin.admins.index') }}" class="btn">Manage Admins</a>
+        <a href="{{ route('super-admin.students.index') }}" class="btn">View Students</a>
         
         <form method="POST" action="{{ route('logout') }}" style="display: inline;">
             @csrf

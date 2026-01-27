@@ -12,25 +12,29 @@ class Installment extends Model
     public $timestamps = false;
 
     protected $fillable = [
-        'fee_id',
+        'student_fee_id',
         'installment_no',
         'amount',
+        'paid_amount',
         'due_date',
         'status',
+        'paid_at',
     ];
 
     protected function casts(): array
     {
         return [
             'amount' => 'decimal:2',
+            'paid_amount' => 'decimal:2',
             'due_date' => 'date',
+            'paid_at' => 'datetime',
             'created_at' => 'datetime',
         ];
     }
 
-    public function fee(): BelongsTo
+    public function studentFee(): BelongsTo
     {
-        return $this->belongsTo(Fee::class);
+        return $this->belongsTo(StudentFee::class, 'student_fee_id');
     }
 
     public function payments(): HasMany

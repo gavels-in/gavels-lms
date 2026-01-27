@@ -146,6 +146,7 @@
                                 <div class="actions">
                                     <a href="{{ route('admin.courses.show', $course) }}" class="btn btn-secondary">View</a>
                                     <a href="{{ route('admin.courses.edit', $course) }}" class="btn">Edit</a>
+                                    <a href="{{ route('admin.courses.fees.index', $course) }}" class="btn">Fees</a>
                                     <form method="POST" action="{{ route('admin.courses.destroy', $course) }}" style="display: inline;">
                                         @csrf
                                         @method('DELETE')

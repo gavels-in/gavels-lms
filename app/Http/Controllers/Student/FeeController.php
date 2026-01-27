@@ -4,7 +4,8 @@ namespace App\Http\Controllers\Student;
 
 use App\Http\Controllers\Controller;
 use App\Models\Enrollment;
-use App\Models\Installment;
+use App\Models\StudentFee;
+use App\Models\StudentInstallment;
 use App\Models\LateFee;
 use App\Models\Payment;
 use Illuminate\Http\Request;
@@ -14,20 +15,41 @@ class FeeController extends Controller
 {
     public function index()
     {
+        if (!Auth::user()->isStudent()) {
+            abort(403, 'Only students can access this page.');
+        }
+
         $enrollments = Enrollment::where('user_id', Auth::id())
             ->where('status', 'enrolled')
-            ->with(['course.fee.installments.lateFee'])
+            ->with(['course.fee', 'studentFee.installments'])
             ->get();
+
+        $enrollmentIds = $enrollments->pluck('id')->unique();
+        $studentFees = StudentFee::whereIn('enrollment_id', $enrollmentIds)
+            ->with('installments')
+            ->get()
+            ->keyBy('enrollment_id');
+
+        $allInstallmentIds = $studentFees->pluck('installments')->flatten()->pluck('id')->unique();
+        $allPayments = Payment::where('user_id', Auth::id())
+            ->whereIn('installment_id', $allInstallmentIds)
+            ->get()
+            ->groupBy('installment_id');
+
+        $lateFees = LateFee::whereIn('installment_id', $allInstallmentIds)
+            ->get()
+            ->keyBy('installment_id');
 
         $feeData = [];
         foreach ($enrollments as $enrollment) {
-            $course = $enrollment->course;
-            if ($course->fee) {
-                $installments = $course->fee->installments;
-                $paidInstallments = Payment::where('user_id', Auth::id())
-                    ->whereIn('installment_id', $installments->pluck('id'))
-                    ->pluck('installment_id')
-                    ->toArray();
+            $studentFee = $studentFees->get($enrollment->id);
+
+            if ($studentFee && $studentFee->installments->isNotEmpty()) {
+                $installments = $studentFee->installments;
+                
+                $paidInstallments = $installments->filter(function ($installment) use ($allPayments) {
+                    return $allPayments->has($installment->id);
+                })->pluck('id')->toArray();
 
                 $nextPending = $installments
                     ->where('status', 'pending')
@@ -45,7 +67,6 @@ class FeeController extends Controller
                     ->isNotEmpty();
 
                 $lastInstallmentNo = $installments->max('installment_no');
-                $allPreviousPaid = true;
                 $lateFee = null;
 
                 if ($nextPending && $nextPending->installment_no === $lastInstallmentNo) {
@@ -57,13 +78,14 @@ class FeeController extends Controller
                     $allPreviousPaid = empty(array_diff($previousInstallments, $paidInstallments));
 
                     if ($allPreviousPaid && $nextPending->isOverdue()) {
-                        $lateFee = LateFee::where('installment_id', $nextPending->id)->first();
+                        $lateFee = $lateFees->get($nextPending->id);
                     }
                 }
 
                 $feeData[] = [
-                    'course' => $course,
-                    'fee' => $course->fee,
+                    'course' => $enrollment->course,
+                    'fee' => $enrollment->course->fee,
+                    'studentFee' => $studentFee,
                     'installments' => $installments,
                     'paidInstallments' => $paidInstallments,
                     'nextPending' => $nextPending,
@@ -76,27 +98,37 @@ class FeeController extends Controller
         return view('student.fees.index', compact('feeData'));
     }
 
-    public function pay(Installment $installment)
+    public function pay(StudentInstallment $installment)
     {
-        $enrollment = Enrollment::where('user_id', Auth::id())
-            ->where('course_id', $installment->fee->course_id)
-            ->where('status', 'enrolled')
-            ->first();
-
-        if (!$enrollment) {
-            abort(403, 'You are not enrolled in this course.');
+        if (!Auth::user()->isStudent()) {
+            abort(403, 'Only students can make payments.');
         }
 
-        if ($installment->status === 'paid') {
-            return back()->with('error', 'Installment already paid.');
+        $installment->load('studentFee.enrollment.user', 'studentFee.installments');
+        $studentFee = $installment->studentFee;
+        
+        if (!$studentFee) {
+            abort(404, 'Installment not found.');
+        }
+
+        if ($studentFee->enrollment->user_id !== Auth::id()) {
+            abort(403, 'You do not have access to this installment.');
+        }
+
+        $existingPayment = Payment::where('user_id', Auth::id())
+            ->where('installment_id', $installment->id)
+            ->first();
+
+        if ($existingPayment || $installment->status === 'paid') {
+            abort(403, 'This installment has already been paid.');
         }
 
         $paidInstallments = Payment::where('user_id', Auth::id())
-            ->where('installment_id', $installment->fee->installments->pluck('id'))
+            ->whereIn('installment_id', $studentFee->installments->pluck('id'))
             ->pluck('installment_id')
             ->toArray();
 
-        $pendingInstallments = $installment->fee->installments
+        $pendingInstallments = $studentFee->installments
             ->where('status', 'pending')
             ->whereNotIn('id', $paidInstallments)
             ->sortBy('installment_no');
@@ -104,7 +136,7 @@ class FeeController extends Controller
         $nextPending = $pendingInstallments->first();
 
         if (!$nextPending || $nextPending->id !== $installment->id) {
-            return back()->with('error', 'You can only pay the next pending installment.');
+            abort(403, 'You can only pay the next pending installment in sequence.');
         }
 
         Payment::create([

@@ -72,8 +72,61 @@ class RazorpayWebhookController extends Controller
         }
 
         $installment = Installment::find($installmentId);
-        if (!$installment || $installment->status === 'paid') {
+        if (!$installment) {
+            return response()->json(['status' => 'installment_not_found'], 200);
+        }
+
+        // Check if installment is already paid
+        if ($installment->status === 'paid') {
+            Log::info('Installment already paid', ['installment_id' => $installmentId]);
             return response()->json(['status' => 'already_processed'], 200);
+        }
+
+        // Verify user_id from order notes exists in our system
+        $userExists = \App\Models\User::where('id', $userId)->exists();
+        if (!$userExists) {
+            Log::warning('User ID from order notes does not exist', ['user_id' => $userId]);
+            return response()->json(['error' => 'User ID invalid'], 400);
+        }
+
+        // Verify user is enrolled in the course
+        // NOTE: Installments now belong to StudentFee, not Fee
+        $studentFee = $installment->studentFee;
+        if (!$studentFee) {
+            Log::warning('Installment not linked to student fee', ['installment_id' => $installmentId]);
+            return response()->json(['error' => 'Installment not linked to student fee'], 400);
+        }
+        
+        $studentFee->load('enrollment');
+        
+        $enrollment = \App\Models\Enrollment::where('user_id', $userId)
+            ->where('course_id', $studentFee->enrollment->course_id)
+            ->where('status', 'enrolled')
+            ->first();
+
+        if (!$enrollment) {
+            Log::warning('User not enrolled in course', [
+                'user_id' => $userId,
+                'course_id' => $studentFee->enrollment->course_id,
+            ]);
+            return response()->json(['error' => 'User not enrolled'], 400);
+        }
+
+        // Validate payment amount matches installment amount (with tolerance for late fees)
+        $expectedAmount = $installment->amount;
+        $lateFee = \App\Models\LateFee::where('installment_id', $installment->id)->first();
+        if ($lateFee && $installment->isOverdue()) {
+            $expectedAmount += $lateFee->late_amount;
+        }
+
+        // Allow small tolerance for rounding (0.01)
+        if (abs($amount - $expectedAmount) > 0.01) {
+            Log::warning('Payment amount mismatch', [
+                'expected' => $expectedAmount,
+                'received' => $amount,
+                'installment_id' => $installmentId,
+            ]);
+            return response()->json(['error' => 'Payment amount mismatch'], 400);
         }
 
         Payment::create([
