@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Payment - {{ $installment->fee->course->title }}</title>
+    <title>Payment - {{ $installment->studentFee->enrollment->course->title ?? 'Installment' }}</title>
     <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
     <style>
         * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -25,7 +25,7 @@
 
     <div class="container">
         <div class="card">
-            <h2>{{ $installment->fee->course->title }}</h2>
+            <h2>{{ $installment->studentFee->enrollment->course->title ?? 'Installment' }}</h2>
             <p>Installment #{{ $installment->installment_no }}</p>
             <div class="amount">₹{{ number_format($totalAmount, 2) }}</div>
             <div class="details">
@@ -41,7 +41,7 @@
             "amount": {{ $totalAmount * 100 }},
             "currency": "INR",
             "name": "Gavels LMS",
-            "description": "Installment #{{ $installment->installment_no }} - {{ $installment->fee->course->title }}",
+            "description": "Installment #{{ $installment->installment_no }} - {{ $installment->studentFee->enrollment->course->title ?? 'Installment' }}",
             "order_id": "{{ $razorpayOrderId }}",
             "handler": function (response) {
                 window.location.href = "{{ route('student.fees.index') }}?payment=success";

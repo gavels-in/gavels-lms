@@ -5,6 +5,8 @@ namespace App\Http\Controllers;
 use App\Models\Installment;
 use App\Models\Payment;
 use App\Models\RazorpaySetting;
+use App\Models\StudentInstallment;
+use App\Services\LateFeeService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Log;
@@ -111,8 +113,9 @@ class RazorpayWebhookController extends Controller
             return response()->json(['error' => 'User not enrolled'], 400);
         }
 
-        // Validate payment amount matches installment amount
-        $expectedAmount = $installment->amount;
+        // Late fee applied only in this payment action. payableAmountForInstallment: Mode B = total only on last unpaid; 0 for earlier.
+        $studentInstallment = StudentInstallment::with('lateFees')->find($installmentId);
+        $expectedAmount = $studentInstallment ? LateFeeService::payableAmountForInstallment($studentInstallment) : (float) $installment->amount;
 
         // Allow small tolerance for rounding (0.01)
         if (abs($amount - $expectedAmount) > 0.01) {
@@ -132,7 +135,11 @@ class RazorpayWebhookController extends Controller
             'razorpay_order_id' => $razorpayOrderId,
         ]);
 
-        $installment->update(['status' => 'paid']);
+        $installment->update([
+            'status' => 'paid',
+            'paid_at' => now(),
+            'paid_amount' => $amount,
+        ]);
 
         Log::info('Payment processed', [
             'payment_id' => $razorpayPaymentId,

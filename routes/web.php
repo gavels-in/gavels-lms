@@ -11,6 +11,7 @@ use App\Http\Controllers\Admin\StudentFeeController as AdminStudentFeeController
 use App\Http\Controllers\Admin\StudentInstallmentController;
 use App\Http\Controllers\Admin\LessonController as AdminLessonController;
 use App\Http\Controllers\Admin\PanchayatController as AdminPanchayatController;
+use App\Http\Controllers\Admin\FeeSettingsController as AdminFeeSettingsController;
 use App\Http\Controllers\Admin\RazorpayController as AdminRazorpayController;
 use App\Http\Controllers\Admin\StudentController as AdminStudentController;
 use App\Http\Controllers\Admin\StudentManagementController;
@@ -145,6 +146,9 @@ Route::middleware('auth')->group(function () {
         });
         Route::get('/razorpay/settings', [AdminRazorpayController::class, 'settings'])->name('razorpay.settings');
         Route::post('/razorpay/settings', [AdminRazorpayController::class, 'updateSettings'])->name('razorpay.settings.update');
+        Route::get('/fee-settings', [AdminFeeSettingsController::class, 'index'])->name('fee-settings.index');
+        Route::post('/fee-settings', [AdminFeeSettingsController::class, 'update'])->name('fee-settings.update');
+        Route::post('/settings/late-fee-mode', [AdminFeeSettingsController::class, 'updateLateFeeMode'])->name('settings.late-fee-mode');
     });
     
     Route::middleware(['panchayat', 'panchayat.access'])->prefix('panchayat')->name('panchayat.')->group(function () {

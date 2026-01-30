@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\RazorpaySetting;
 use App\Models\StudentInstallment;
 use App\Services\InstallmentPaymentService;
+use App\Services\LateFeeService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Crypt;
@@ -43,7 +44,9 @@ class PaymentController extends Controller
             return back()->with('error', 'Payment gateway not configured.');
         }
 
-        $totalAmount = (float) $installment->amount * 100;
+        // Late fee ADDED HERE ONLY (Pay Now). Mode B: total late fee only when this is last unpaid installment; 0 for earlier. No breakdown shown to student.
+        $payableAmount = LateFeeService::payableAmountForInstallment($installment);
+        $totalAmount = (float) $payableAmount * 100;
 
         try {
             $keySecret = Crypt::decryptString($settings->key_secret);
@@ -64,7 +67,7 @@ class PaymentController extends Controller
 
             return view('student.payment.razorpay', [
                 'installment' => $installment,
-                'totalAmount' => $totalAmount / 100,
+                'totalAmount' => $payableAmount,
                 'razorpayOrderId' => $razorpayOrder['id'],
                 'keyId' => $settings->key_id,
                 'user' => Auth::user(),

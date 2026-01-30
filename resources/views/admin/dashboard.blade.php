@@ -15,6 +15,7 @@
     <li><a href="{{ route('admin.students.index') }}">Students</a></li>
     <li><a href="{{ route('admin.courses.index') }}">Courses</a></li>
     <li><a href="{{ route('admin.fees.index') }}">Fees</a></li>
+    <li><a href="{{ route('admin.fee-settings.index') }}">Fee Settings</a></li>
     <li><a href="#">Videos</a></li>
     <li><a href="#">Payments</a></li>
 </ul>
