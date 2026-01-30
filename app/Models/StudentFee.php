@@ -12,14 +12,12 @@ class StudentFee extends Model
         'enrollment_id',
         'total_fee',
         'status',
-        'late_fee_rules',
     ];
 
     protected function casts(): array
     {
         return [
             'total_fee'      => 'decimal:2',
-            'late_fee_rules' => 'array',
         ];
     }
 

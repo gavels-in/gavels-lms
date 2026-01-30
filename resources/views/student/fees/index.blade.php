@@ -58,12 +58,7 @@
                         @foreach($data['installments'] as $installment)
                             <tr>
                                 <td>{{ $installment->installment_no }}</td>
-                                <td>
-                                    ${{ number_format($installment->amount, 2) }}
-                                    @if($data['nextPending'] && $data['nextPending']->id === $installment->id && $data['lateFee'])
-                                        <br><small class="overdue">+ Late Fee: ${{ number_format($data['lateFee']->late_amount, 2) }}</small>
-                                    @endif
-                                </td>
+                                <td>${{ number_format($installment->amount, 2) }}</td>
                                 <td>
                                     {{ $installment->due_date->format('M d, Y') }}
                                     @if($installment->isOverdue() && !in_array($installment->id, $data['paidInstallments']))

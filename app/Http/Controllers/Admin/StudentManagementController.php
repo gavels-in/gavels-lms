@@ -4,10 +4,9 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\Course;
-use App\Models\Enrollment;
 use App\Models\Fee;
-use App\Models\StudentFee;
 use App\Models\User;
+use App\Services\CourseAssignmentService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -132,51 +131,39 @@ class StudentManagementController extends Controller
 
     /* ===============================
      * STORE COURSE ASSIGNMENT
-     * Enrollment is decoupled from fee: existing enrollment must NOT block.
-     * student_fees is the single source of truth; auto-create when missing.
+     * Rules: no record → allow + create; status=completed → allow + create NEW;
+     * status in (pending, approved) → block, show "Course already active".
      * =============================== */
-    public function storeCourseAssignment(Request $request, User $student)
+    public function storeCourseAssignment(Request $request, User $student, CourseAssignmentService $assignmentService)
     {
         if ($student->role !== 'student') {
             abort(404);
         }
 
         $validated = $request->validate([
-            'course_id' => 'required|exists:courses,id',
-        ]);
+            'course_id' => ['required', 'exists:courses,id'],
+        ], ['course_id.exists' => 'The selected course is invalid.']);
 
         $course = Course::findOrFail($validated['course_id']);
+        $check = $assignmentService->canAssignCourse($student, $course);
 
-        // Enrollment firstOrCreate: reuse if exists, never block on "already enrolled"
-        $enrollment = Enrollment::firstOrCreate(
-            [
-                'user_id'   => $student->id,
-                'course_id' => $course->id,
-            ],
-            ['status' => 'enrolled']
-        );
-
-        // student_fees must exist for fee amount/status and Manage Installments.
-        // Idempotent: create only if missing, using approved course fee.
-        $courseFee = Fee::where('course_id', $course->id)->first();
-        if ($courseFee && (isset($courseFee->status) && strtolower($courseFee->status) === 'approved')) {
-            StudentFee::firstOrCreate(
-                ['enrollment_id' => $enrollment->id],
-                [
-                    'total_fee' => (float) $courseFee->total_amount,
-                    'status'    => 'pending',
-                ]
-            );
-        }
-
-        // If enrollment already existed, send to fees page instead of showing error
-        if (!$enrollment->wasRecentlyCreated) {
+        if (!$check['allowed']) {
             return redirect()->route('admin.students.fees.index', $student)
-                ->with('success', 'Already enrolled. Proceed to Fee / Manage Installments below.');
+                ->with('error', $check['message'] ?? 'Course already active.');
         }
 
-        return redirect()->route('admin.students.show', $student)
-            ->with('success', 'Course assigned successfully');
+        $enrollment = $assignmentService->ensureEnrollment($student, $course);
+        $courseFee = Fee::where('course_id', $course->id)->first();
+
+        if (!$courseFee || (isset($courseFee->status) && strtolower((string) $courseFee->status) !== 'approved')) {
+            return back()->with('error', 'Course fee is not approved.')->withInput();
+        }
+
+        $totalAmount = (float) ($courseFee->total_amount ?? 0);
+        $assignmentService->createStudentFee($enrollment, $totalAmount, CourseAssignmentService::STATUS_PENDING);
+
+        return redirect()->route('admin.students.fees.index', $student)
+            ->with('success', $check['existingStudentFee'] ? 'New fee cycle created.' : 'Course assigned successfully.');
     }
 
     /* ===============================

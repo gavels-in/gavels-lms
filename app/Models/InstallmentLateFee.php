@@ -5,23 +5,21 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-class LateFee extends Model
+class InstallmentLateFee extends Model
 {
+    protected $table = 'installment_late_fees';
+
     protected $fillable = [
         'installment_id',
-        'days_late',
+        'days_from',
+        'days_to',
         'late_amount',
     ];
 
-    protected function casts(): array
-    {
-        return [
-            'late_amount' => 'decimal:2',
-        ];
-    }
+    public $timestamps = false;
 
     public function installment(): BelongsTo
     {
-        return $this->belongsTo(Installment::class);
+        return $this->belongsTo(StudentInstallment::class, 'installment_id');
     }
 }

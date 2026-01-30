@@ -120,7 +120,6 @@ Route::middleware('auth')->group(function () {
         
         });
         Route::post('/student-fees/{studentFee}/installments', [StudentInstallmentController::class, 'store'])->name('student-fees.installments.store');
-        Route::delete('/student-installments/{studentInstallment}', [StudentInstallmentController::class, 'destroy'])->name('student-installments.destroy');
         Route::middleware('block.super.admin.modifications')->group(function () {
             Route::post('/courses/{course}/fees', [AdminFeeController::class, 'store'])->name('courses.fees.store');
             Route::post('/courses/{course}/fees/approve', [AdminFeeController::class, 'approveFee'])->name('courses.fees.approve');
@@ -128,9 +127,7 @@ Route::middleware('auth')->group(function () {
             Route::post('/courses/{course}/fees/installments', [AdminFeeController::class, 'storeInstallment'])->name('courses.fees.installments.store');
             Route::post('/installments/{installment}/mark-paid', [InstallmentController::class, 'markPaid'])->name('installments.mark_paid');
             Route::post('/installments/{installment}/mark-unpaid', [InstallmentController::class, 'markUnpaid'])->name('installments.mark_unpaid');
-            Route::delete('/installments/{installment}', [AdminFeeController::class, 'deleteInstallment'])->name('installments.destroy');
-            Route::post('/installments/{installment}/late-fee', [AdminFeeController::class, 'storeLateFee'])->name('installments.late-fee.store');
-            Route::delete('/late-fees/{lateFee}', [AdminFeeController::class, 'deleteLateFee'])->name('late-fees.destroy');
+            Route::delete('/installments/{installment}', [AdminFeeController::class, 'deleteInstallment'])->name('course-installments.destroy');
             
             // Student Fees Routes
             Route::get('/student-fees', [AdminStudentFeeController::class, 'index'])->name('student-fees.index');
@@ -139,9 +136,12 @@ Route::middleware('auth')->group(function () {
             Route::post('/student-fees', [AdminStudentFeeController::class, 'store'])->name('student-fees.store');
             Route::get('/student-fees/{studentFee}', [AdminStudentFeeController::class, 'show'])->name('student-fees.show');
             Route::post('/student-fees/{studentFee}/split-installments', [AdminStudentFeeController::class, 'splitIntoInstallments'])->name('student-fees.split-installments');
-            Route::post('/student-fees/{studentFee}/late-fee-rules', [StudentInstallmentController::class, 'storeLateFeeRules'])->name('student-fees.late-fee-rules.store');
             Route::post('/student-installments/{studentInstallment}/mark-paid', [StudentInstallmentController::class, 'markPaid'])->name('student-installments.mark-paid');
+            Route::post('/student-installments/{studentInstallment}/late-fee', [StudentInstallmentController::class, 'saveLateFee'])->name('student-installments.late-fee.save');
             Route::post('/student-installments/{studentInstallment}/mark-unpaid', [StudentInstallmentController::class, 'markUnpaid'])->name('student-installments.mark-unpaid');
+            Route::get('/student-installments/{studentInstallment}/edit', [StudentInstallmentController::class, 'edit'])->name('student-installments.edit');
+            Route::put('/student-installments/{studentInstallment}', [StudentInstallmentController::class, 'update'])->name('student-installments.update');
+            Route::delete('/student-installments/{studentInstallment}', [StudentInstallmentController::class, 'destroy'])->name('installments.destroy');
         });
         Route::get('/razorpay/settings', [AdminRazorpayController::class, 'settings'])->name('razorpay.settings');
         Route::post('/razorpay/settings', [AdminRazorpayController::class, 'updateSettings'])->name('razorpay.settings.update');

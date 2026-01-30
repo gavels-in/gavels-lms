@@ -42,11 +42,6 @@ class Installment extends Model
         return $this->hasMany(Payment::class);
     }
 
-    public function lateFee(): HasOne
-    {
-        return $this->hasOne(LateFee::class);
-    }
-
     public function isOverdue(): bool
     {
         return $this->status === 'pending' && $this->due_date < now()->toDateString();

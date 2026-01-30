@@ -6,7 +6,6 @@ use App\Http\Controllers\Controller;
 use App\Models\Course;
 use App\Models\Fee;
 use App\Models\Installment;
-use App\Models\LateFee;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 
@@ -78,52 +77,6 @@ class FeeController extends Controller
 
         $installment->delete();
         return back()->with('success', 'Installment deleted.');
-    }
-
-    public function storeLateFee(Request $request, Installment $installment)
-    {
-        // Ensure user is admin
-        if (!Auth::user()->isAdmin()) {
-            abort(403, 'Only admins can configure late fees.');
-        }
-
-        // NOTE: Installments now belong to StudentFee
-        // Access installments through StudentFee->installments() instead
-        $studentFee = $installment->studentFee;
-        if (!$studentFee) {
-            return back()->with('error', 'Installment is not linked to a student fee.');
-        }
-        
-        $isLastInstallment = $installment->installment_no === $studentFee->installments->max('installment_no');
-        if (!$isLastInstallment) {
-            return back()->with('error', 'Late fee can only be set on the last installment.');
-        }
-
-        $validated = $request->validate([
-            'days_late' => ['required', 'integer', 'min:1'],
-            'late_amount' => ['required', 'numeric', 'min:0'],
-        ]);
-
-        LateFee::updateOrCreate(
-            ['installment_id' => $installment->id],
-            [
-                'days_late' => $validated['days_late'],
-                'late_amount' => $validated['late_amount'],
-            ]
-        );
-
-        return back()->with('success', 'Late fee configured successfully.');
-    }
-
-    public function deleteLateFee(LateFee $lateFee)
-    {
-        // Ensure user is admin
-        if (!Auth::user()->isAdmin()) {
-            abort(403, 'Only admins can delete late fees.');
-        }
-
-        $lateFee->delete();
-        return back()->with('success', 'Late fee deleted.');
     }
 
     public function approveFee(Course $course)

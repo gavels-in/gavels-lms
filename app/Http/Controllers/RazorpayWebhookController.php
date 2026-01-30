@@ -3,7 +3,6 @@
 namespace App\Http\Controllers;
 
 use App\Models\Installment;
-use App\Models\LateFee;
 use App\Models\Payment;
 use App\Models\RazorpaySetting;
 use Illuminate\Http\Request;
@@ -112,12 +111,8 @@ class RazorpayWebhookController extends Controller
             return response()->json(['error' => 'User not enrolled'], 400);
         }
 
-        // Validate payment amount matches installment amount (with tolerance for late fees)
+        // Validate payment amount matches installment amount
         $expectedAmount = $installment->amount;
-        $lateFee = \App\Models\LateFee::where('installment_id', $installment->id)->first();
-        if ($lateFee && $installment->isOverdue()) {
-            $expectedAmount += $lateFee->late_amount;
-        }
 
         // Allow small tolerance for rounding (0.01)
         if (abs($amount - $expectedAmount) > 0.01) {

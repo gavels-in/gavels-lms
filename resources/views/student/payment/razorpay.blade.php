@@ -29,10 +29,7 @@
             <p>Installment #{{ $installment->installment_no }}</p>
             <div class="amount">₹{{ number_format($totalAmount, 2) }}</div>
             <div class="details">
-                <p><strong>Installment Amount:</strong> ₹{{ number_format($installment->amount, 2) }}</p>
-                @if($lateFee)
-                    <p><strong>Late Fee:</strong> ₹{{ number_format($lateFeeAmount, 2) }} ({{ $lateFee->days_late }} days late)</p>
-                @endif
+                <p><strong>Total Payable:</strong> ₹{{ number_format($totalAmount ?? 0, 2) }}</p>
             </div>
             <button id="rzp-button" class="btn">Pay Now</button>
         </div>

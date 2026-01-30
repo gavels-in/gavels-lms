@@ -6,14 +6,14 @@ use App\Http\Controllers\Controller;
 use App\Models\Enrollment;
 use App\Models\StudentFee;
 use App\Models\StudentInstallment;
-use App\Models\LateFee;
 use App\Models\Payment;
+use App\Services\InstallmentPaymentService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 
 class FeeController extends Controller
 {
-    public function index()
+    public function index(InstallmentPaymentService $paymentService)
     {
         if (!Auth::user()->isStudent()) {
             abort(403, 'Only students can access this page.');
@@ -35,10 +35,6 @@ class FeeController extends Controller
             ->whereIn('installment_id', $allInstallmentIds)
             ->get()
             ->groupBy('installment_id');
-
-        $lateFees = LateFee::whereIn('installment_id', $allInstallmentIds)
-            ->get()
-            ->keyBy('installment_id');
 
         $feeData = [];
         foreach ($enrollments as $enrollment) {
@@ -66,21 +62,8 @@ class FeeController extends Controller
                     })
                     ->isNotEmpty();
 
-                $lastInstallmentNo = $installments->max('installment_no');
-                $lateFee = null;
-
-                if ($nextPending && $nextPending->installment_no === $lastInstallmentNo) {
-                    $previousInstallments = $installments
-                        ->where('installment_no', '<', $lastInstallmentNo)
-                        ->pluck('id')
-                        ->toArray();
-
-                    $allPreviousPaid = empty(array_diff($previousInstallments, $paidInstallments));
-
-                    if ($allPreviousPaid && $nextPending->isOverdue()) {
-                        $lateFee = $lateFees->get($nextPending->id);
-                    }
-                }
+                $pending = $installments->where('status', 'pending')->values();
+                $remainingInstallments = $pending->count();
 
                 $feeData[] = [
                     'course' => $enrollment->course,
@@ -90,13 +73,14 @@ class FeeController extends Controller
                     'paidInstallments' => $paidInstallments,
                     'nextPending' => $nextPending,
                     'hasOverdue' => $hasOverdue,
-                    'lateFee' => $lateFee,
+                    'remainingInstallments' => $remainingInstallments,
                 ];
             }
         }
 
         return view('student.fees.index', compact('feeData'));
     }
+
 
     public function pay(StudentInstallment $installment)
     {

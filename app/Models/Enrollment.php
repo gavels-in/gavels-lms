@@ -35,6 +35,6 @@ class Enrollment extends Model
 
     public function studentFee(): HasOne
     {
-        return $this->hasOne(StudentFee::class);
+        return $this->hasOne(StudentFee::class)->latest('id');
     }
 }

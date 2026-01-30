@@ -5,10 +5,9 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Course;
 use App\Models\Enrollment;
-use App\Models\Fee;
-use App\Models\Installment;
 use App\Models\StudentFee;
 use App\Models\User;
+use App\Services\CourseAssignmentService;
 use Illuminate\Http\Request;
 
 class AdminStudentFeeController extends Controller
@@ -51,9 +50,10 @@ class AdminStudentFeeController extends Controller
     }
 
     /**
-     * Store student fee - copy total_fee from course fee and create installments
+     * Store student fee and create installments.
+     * Uses CourseAssignmentService: blocks when status in (pending, approved); allows when no record or status=completed.
      */
-    public function store(Request $request)
+    public function store(Request $request, CourseAssignmentService $assignmentService)
     {
         $validated = $request->validate([
             'student_id' => ['required', 'exists:users,id'],
@@ -61,57 +61,48 @@ class AdminStudentFeeController extends Controller
             'installments' => ['required', 'array', 'min:1'],
             'installments.*.amount' => ['required', 'numeric', 'min:0.01'],
             'installments.*.due_date' => ['required', 'date'],
+        ], [
+            'installments.*.amount.required' => 'Each installment amount is required.',
+            'installments.*.due_date.required' => 'Each installment due date is required.',
         ]);
+
+        if (!User::where('id', $validated['student_id'])->exists()) {
+            return back()->withErrors(['student_id' => 'Selected student does not exist.'])->withInput();
+        }
 
         $student = User::findOrFail($validated['student_id']);
         if ($student->role !== 'student') {
             return back()->with('error', 'Invalid student.')->withInput();
         }
 
-        $enrollment = Enrollment::firstOrCreate(
-            [
-                'user_id' => $validated['student_id'],
-                'course_id' => $validated['course_id'],
-            ],
-            [
-                'status' => 'enrolled',
-            ]
-        );
+        $course = Course::findOrFail($validated['course_id']);
+        $check = $assignmentService->canAssignCourse($student, $course);
+        if (!$check['allowed']) {
+            return back()->with('error', $check['message'] ?? 'Course already active.')->withInput();
+        }
 
-        $courseFee = Course::findOrFail($validated['course_id'])->fee;
+        $courseFee = $course->fee;
         if (!$courseFee) {
             return back()->with('error', 'Course fee template not found.')->withInput();
         }
-
-        if (isset($courseFee->status) && strtolower($courseFee->status) !== 'approved') {
+        if (isset($courseFee->status) && strtolower((string) $courseFee->status) !== 'approved') {
             return back()->with('error', 'Course fee is not approved yet.')->withInput();
         }
 
-        $existingStudentFee = StudentFee::where('enrollment_id', $enrollment->id)->with('installments')->first();
-        if ($existingStudentFee) {
-            if ($existingStudentFee->installments->isNotEmpty()) {
-                return back()->with('error', 'Student fee already exists with installments for this enrollment.')->withInput();
-            }
-            $studentFee = $existingStudentFee;
-        } else {
-            $studentFee = StudentFee::create([
-                'enrollment_id' => $enrollment->id,
-                'total_fee' => $courseFee->total_amount,
-                'status' => 'pending',
-            ]);
-        }
+        $enrollment = $assignmentService->ensureEnrollment($student, $course);
+        $totalAmount = (float) ($courseFee->total_amount ?? 0);
+        $studentFee = $assignmentService->createStudentFee($enrollment, $totalAmount, CourseAssignmentService::STATUS_PENDING);
 
         $totalInstallments = collect($validated['installments'])->sum('amount');
-
         if (abs($totalInstallments - $studentFee->total_fee) > 0.01) {
             return back()->with('error', 'Sum of installments (' . number_format($totalInstallments, 2) . ') must equal total fee (' . number_format($studentFee->total_fee, 2) . ').')->withInput();
         }
 
-        foreach ($validated['installments'] as $index => $installmentData) {
+        foreach ($validated['installments'] as $index => $row) {
             $studentFee->installments()->create([
                 'installment_no' => $index + 1,
-                'amount' => $installmentData['amount'],
-                'due_date' => $installmentData['due_date'],
+                'amount' => (float) $row['amount'],
+                'due_date' => $row['due_date'],
                 'status' => 'pending',
             ]);
         }
@@ -125,6 +116,16 @@ class AdminStudentFeeController extends Controller
      */
     public function splitIntoInstallments(Request $request, StudentFee $studentFee)
     {
+        $studentFee->loadMissing('enrollment');
+        $studentId = $studentFee->enrollment?->user_id;
+        if (!$studentId || !User::where('id', $studentId)->exists()) {
+            return back()->withErrors(['student_id' => 'Student record is missing.']);
+        }
+        // SAFETY: If any installment is already paid, block — do not recreate or modify
+        if ($studentFee->installments()->where('status', 'paid')->exists()) {
+            return back()->with('error', 'Installments already paid. Course or fee cannot be reassigned.');
+        }
+
         $validated = $request->validate([
             'installment_count' => ['required', 'integer', 'min:1', 'max:12'],
             'first_due_date' => ['required', 'date'],
