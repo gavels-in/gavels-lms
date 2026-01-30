@@ -21,18 +21,13 @@ class StudentInstallmentController extends Controller
 
         foreach ($installments as $inst) {
             $daysLate = $inst->due_date
-                ? max(0, $inst->due_date->startOfDay()->diffInDays(now()->startOfDay(), false))
+                ? max(0, (int) $inst->due_date->copy()->startOfDay()->diffInDays(now()->startOfDay(), false))
                 : 0;
 
             $inst->days_late = $daysLate;
-
-            $inst->applied_late_fee = null;
-
-            if ($daysLate > 0) {
-                $inst->applied_late_fee = $inst->lateFees
-                    ->first(fn ($lf) => $daysLate >= $lf->days_from && $daysLate <= $lf->days_to)
-                    ?->late_amount;
-            }
+            $inst->applied_late_fee = $daysLate > 0
+                ? $this->getLateFeeForDaysLate($daysLate, $inst->lateFees)
+                : null;
         }
 
         return view('admin.students.fees.installments', [
@@ -65,36 +60,107 @@ class StudentInstallmentController extends Controller
             return back()->with('error', 'Already paid');
         }
 
-        $studentFee = $studentInstallment->studentFee;
+        $studentInstallment->load('lateFees');
 
-        $pendingCount = $studentFee->installments()->where('status', 'pending')->count();
-
-        $totalLateFee = 0;
-
-        // ✅ ONLY LAST INSTALLMENT COLLECTS ALL LATE FEES
-        if ($pendingCount === 1) {
-            foreach ($studentFee->installments as $inst) {
-                $daysLate = $inst->due_date
-                    ? max(0, $inst->due_date->startOfDay()->diffInDays(now()->startOfDay(), false))
-                    : 0;
-
-                if ($daysLate <= 0) continue;
-
-                $late = $inst->lateFees
-                    ->first(fn ($lf) => $daysLate >= $lf->days_from && $daysLate <= $lf->days_to)
-                    ?->late_amount;
-
-                $totalLateFee += (float) ($late ?? 0);
-            }
+        // Late fee is charged only on the last installment; use cumulative late fee (all overdue installments)
+        $lateAmount = 0.0;
+        if ($this->isLastInstallment($studentInstallment)) {
+            $lateAmount = $this->computeTotalLateFeeForStudentFee($studentInstallment->student_fee_id);
         }
+
+        $paidAmount = (float) $studentInstallment->amount + $lateAmount;
 
         $studentInstallment->update([
             'status'      => 'paid',
             'paid_at'     => now(),
-            'paid_amount' => $studentInstallment->amount + $totalLateFee,
+            'paid_amount' => $paidAmount,
         ]);
 
         return back()->with('success', 'Installment marked as paid');
+    }
+
+    /**
+     * True iff this installment is the last one for its student_fee (installment_no == total installments).
+     */
+    private function isLastInstallment(StudentInstallment $installment): bool
+    {
+        $totalInstallments = StudentInstallment::where('student_fee_id', $installment->student_fee_id)
+            ->max('installment_no');
+
+        return $totalInstallments !== null && (int) $installment->installment_no === (int) $totalInstallments;
+    }
+
+    /**
+     * Total late fee for a student_fee: sum of late fees for ALL overdue installments (runtime only, not stored).
+     */
+    private function computeTotalLateFeeForStudentFee(int $studentFeeId): float
+    {
+        $installments = StudentInstallment::with('lateFees')
+            ->where('student_fee_id', $studentFeeId)
+            ->get();
+
+        $total = 0.0;
+        foreach ($installments as $inst) {
+            $total += $this->computeLateFeeForInstallment($inst);
+        }
+
+        return $total;
+    }
+
+    /**
+     * Compute late fee for one installment at runtime (not stored in DB).
+     * Trigger: current_date > due_date. Uses this installment's slabs only.
+     */
+    private function computeLateFeeForInstallment(StudentInstallment $installment): float
+    {
+        if (!$installment->due_date) {
+            return 0.0;
+        }
+
+        $daysLate = max(0, (int) $installment->due_date->copy()->startOfDay()->diffInDays(now()->startOfDay(), false));
+
+        if ($daysLate <= 0) {
+            return 0.0;
+        }
+
+        return $this->getLateFeeForDaysLate($daysLate, $installment->lateFees);
+    }
+
+    /**
+     * Return late fee amount for given days_late from slab collection (runtime only).
+     * 8+ slab: days_to >= 999 or days_to === 0 is treated as unbounded so days_late >= 8 always uses 8+ slab.
+     */
+    private function getLateFeeForDaysLate(int $daysLate, $lateFees): float
+    {
+        $slab = $lateFees->first(function ($lf) use ($daysLate) {
+            $from = (int) $lf->days_from;
+            $to   = (int) $lf->days_to;
+            if ($daysLate < $from) {
+                return false;
+            }
+            // Unbounded upper: 8+ slab (days_to >= 999 or legacy 0) matches any days_late >= days_from
+            if ($to >= 999 || $to === 0) {
+                return true;
+            }
+            return $daysLate <= $to;
+        });
+
+        return $slab !== null ? (float) ($slab->late_amount ?? 0) : 0.0;
+    }
+
+    public function markUnpaid(StudentInstallment $studentInstallment)
+    {
+        if ($studentInstallment->status !== 'paid') {
+            return back()->with('error', 'Only paid installments can be marked unpaid');
+        }
+
+        $studentInstallment->update([
+            'status'      => 'pending',
+            'paid_at'     => null,
+            'paid_amount' => null,
+        ]);
+
+        return back()->with('success', 'Installment marked as unpaid');
     }
 
     public function edit(StudentInstallment $studentInstallment)
@@ -114,7 +180,7 @@ class StudentInstallmentController extends Controller
             'due_date'      => 'required|date',
             'late_fee_1_3'  => 'nullable|numeric|min:0',
             'late_fee_4_7'  => 'nullable|numeric|min:0',
-            'late_fee_8'    => 'nullable|numeric|min:0',
+            'late_fee_8_plus' => 'nullable|numeric|min:0',
         ]);
 
         $studentInstallment->update([
@@ -123,9 +189,9 @@ class StudentInstallmentController extends Controller
         ]);
 
         $slabs = [
-            [1, 3,   $data['late_fee_1_3'] ?? 0],
-            [4, 7,   $data['late_fee_4_7'] ?? 0],
-            [8, 999, $data['late_fee_8'] ?? 0],
+            [1, 3,   (float) ($data['late_fee_1_3'] ?? 0)],
+            [4, 7,   (float) ($data['late_fee_4_7'] ?? 0)],
+            [8, 999, (float) ($data['late_fee_8_plus'] ?? 0)],
         ];
 
         foreach ($slabs as [$from, $to, $amt]) {

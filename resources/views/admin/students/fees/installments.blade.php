@@ -117,7 +117,10 @@
                                         <button class="btn btn-sm btn-outline-danger">Delete</button>
                                     </form>
                                 @else
-                                    —
+                                    <form method="POST" action="{{ route('admin.student-installments.mark-unpaid', $inst) }}" class="d-inline" onsubmit="return confirm('Mark this installment as unpaid?');">
+                                        @csrf
+                                        <button type="submit" class="btn btn-sm btn-outline-warning">Mark Unpaid</button>
+                                    </form>
                                 @endif
                             </td>
                         </tr>
