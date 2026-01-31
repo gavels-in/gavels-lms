@@ -159,8 +159,8 @@ class StudentManagementController extends Controller
             return back()->with('error', 'Course fee is not approved.')->withInput();
         }
 
-        $totalAmount = (float) ($courseFee->total_amount ?? 0);
-        $assignmentService->createStudentFee($enrollment, $totalAmount, CourseAssignmentService::STATUS_PENDING);
+        $totalFee = (float) ($courseFee->total_amount ?? 0);
+        $assignmentService->createStudentFee($enrollment, $totalFee, CourseAssignmentService::STATUS_PENDING);
 
         return redirect()->route('admin.students.fees.index', $student)
             ->with('success', $check['existingStudentFee'] ? 'New fee cycle created.' : 'Course assigned successfully.');

@@ -85,7 +85,7 @@
                                     </tbody>
                                 </table>
                                 <div style="margin-top: 10px;">
-                                    <a href="{{ route('admin.students.fees.show', [$student, $studentFee]) }}" class="btn">View Details</a>
+                                    <a href="{{ route('admin.student-fees.installments.index', $studentFee) }}" class="btn">View Details</a>
                                     <a href="{{ route('admin.student-fees.installments.index', ['studentFee' => $studentFee->id]) }}" class="btn btn-sm btn-primary">Manage Installments</a>
                                 </div>
                             @else

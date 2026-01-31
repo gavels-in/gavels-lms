@@ -97,7 +97,6 @@ Route::middleware('auth')->group(function () {
         Route::post('/students/{student}/assign-panchayat', [AdminStudentController::class, 'assignPanchayat'])->name('students.assign-panchayat');
         Route::get('/students/{student}/fees', [AdminStudentFeeControllerNew::class, 'index'])->name('students.fees.index');
         Route::post('/students/{student}/fees/assign/{course}', [AdminStudentFeeControllerNew::class, 'assign'])->name('students.fees.assign');
-        Route::get('/students/{student}/fees/{studentFee}', [StudentInstallmentController::class, 'show'])->name('students.fees.show');
         Route::get('/enrollments', [AdminEnrollmentController::class, 'index'])->name('enrollments.index');
         Route::post('/enrollments/{enrollment}/toggle', [AdminEnrollmentController::class, 'toggleStatus'])->name('enrollments.toggle');
         Route::get('/courses/{course}/lessons', [AdminLessonController::class, 'index'])->name('courses.lessons.index');

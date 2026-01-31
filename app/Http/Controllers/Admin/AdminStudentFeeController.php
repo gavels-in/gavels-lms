@@ -90,8 +90,8 @@ class AdminStudentFeeController extends Controller
         }
 
         $enrollment = $assignmentService->ensureEnrollment($student, $course);
-        $totalAmount = (float) ($courseFee->total_amount ?? 0);
-        $studentFee = $assignmentService->createStudentFee($enrollment, $totalAmount, CourseAssignmentService::STATUS_PENDING);
+        $totalFee = (float) ($courseFee->total_amount ?? 0);
+        $studentFee = $assignmentService->createStudentFee($enrollment, $totalFee, CourseAssignmentService::STATUS_PENDING);
 
         $totalInstallments = collect($validated['installments'])->sum('amount');
         if (abs($totalInstallments - $studentFee->total_fee) > 0.01) {
