@@ -10,11 +10,13 @@ class Payment extends Model
     public $timestamps = false;
 
     protected $fillable = [
+        'admin_id',
         'user_id',
         'installment_id',
         'amount',
         'razorpay_payment_id',
         'razorpay_order_id',
+        'status',
     ];
 
     protected function casts(): array

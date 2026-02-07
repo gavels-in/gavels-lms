@@ -13,15 +13,24 @@ use Illuminate\Http\Request;
 class AdminStudentFeeController extends Controller
 {
     /**
-     * List all student fees
+     * List all student fees (one row per enrollment; a student can have multiple courses).
+     * Fetches ALL student_fees via Eloquent relationships — no single-record assumption.
      */
     public function index()
     {
         $studentFees = StudentFee::with(['enrollment.user', 'enrollment.course', 'installments'])
-            ->latest()
+            ->orderBy('enrollment_id')
+            ->orderBy('id')
             ->get();
 
         return view('admin.student-fees.index', compact('studentFees'));
+    }
+
+    public function create()
+    {
+        $students = User::orderBy('name')->get();
+        $courses = Course::orderBy('title')->get();
+        return view('admin.student-fees.create', compact('students', 'courses'));
     }
 
     /**
@@ -90,7 +99,7 @@ class AdminStudentFeeController extends Controller
         }
 
         $enrollment = $assignmentService->ensureEnrollment($student, $course);
-        $totalFee = (float) ($courseFee->total_amount ?? 0);
+        $totalFee = (float) ($courseFee->total_fee ?? 0);
         $studentFee = $assignmentService->createStudentFee($enrollment, $totalFee, CourseAssignmentService::STATUS_PENDING);
 
         $totalInstallments = collect($validated['installments'])->sum('amount');

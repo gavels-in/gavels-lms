@@ -33,12 +33,12 @@ class FeeController extends Controller
         }
 
         $validated = $request->validate([
-            'total_amount' => ['required', 'numeric', 'min:0'],
+            'total_fee' => ['required', 'numeric', 'min:0'],
         ]);
 
         $fee = Fee::updateOrCreate(
             ['course_id' => $course->id],
-            ['total_amount' => $validated['total_amount']]
+            ['total_fee' => $validated['total_fee']]
         );
 
         return redirect()->route('admin.courses.fees.index', $course)
@@ -64,7 +64,11 @@ class FeeController extends Controller
             abort(403, 'Only admins can mark installments as paid.');
         }
 
-        $installment->update(['status' => 'paid']);
+        $installment->update([
+            'status' => 'paid',
+            'paid_at' => now(),
+            'paid_amount' => (float) $installment->amount,
+        ]);
         return back()->with('success', 'Installment marked as paid.');
     }
 

@@ -20,7 +20,7 @@
 <body>
     <div class="header">
         <h1>Edit Panchayat</h1>
-        <a href="{{ route('admin.panchayats.index') }}">Back</a>
+        @include('admin.partials.back-button', ['back' => route('admin.panchayats.index')])
     </div>
 
     <div class="container">

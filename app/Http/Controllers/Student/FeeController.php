@@ -4,133 +4,48 @@ namespace App\Http\Controllers\Student;
 
 use App\Http\Controllers\Controller;
 use App\Models\Enrollment;
-use App\Models\StudentFee;
-use App\Models\StudentInstallment;
 use App\Models\Payment;
-use App\Services\InstallmentPaymentService;
-use Illuminate\Http\Request;
+use App\Services\LateFeeCalculatorService;
 use Illuminate\Support\Facades\Auth;
 
 class FeeController extends Controller
 {
-    public function index(InstallmentPaymentService $paymentService)
+    public function index(LateFeeCalculatorService $lateFeeCalculator)
     {
         if (!Auth::user()->isStudent()) {
             abort(403, 'Only students can access this page.');
         }
 
         $enrollments = Enrollment::where('user_id', Auth::id())
-            ->where('status', 'enrolled')
-            ->with(['course.fee', 'studentFee.installments'])
+            ->with(['course:id,title', 'studentFee.installments'])
+            ->orderBy('id')
             ->get();
 
-        $enrollmentIds = $enrollments->pluck('id')->unique();
-        $studentFees = StudentFee::whereIn('enrollment_id', $enrollmentIds)
-            ->with('installments')
-            ->get()
-            ->keyBy('enrollment_id');
-
-        $allInstallmentIds = $studentFees->pluck('installments')->flatten()->pluck('id')->unique();
-        $allPayments = Payment::where('user_id', Auth::id())
-            ->whereIn('installment_id', $allInstallmentIds)
-            ->get()
-            ->groupBy('installment_id');
-
-        $feeData = [];
         foreach ($enrollments as $enrollment) {
-            $studentFee = $studentFees->get($enrollment->id);
-
-            if ($studentFee && $studentFee->installments->isNotEmpty()) {
-                $installments = $studentFee->installments;
-                
-                $paidInstallments = $installments->filter(function ($installment) use ($allPayments) {
-                    return $allPayments->has($installment->id);
-                })->pluck('id')->toArray();
-
-                $nextPending = $installments
-                    ->where('status', 'pending')
-                    ->whereNotIn('id', $paidInstallments)
-                    ->sortBy('installment_no')
-                    ->values()
-                    ->first();
-
-                $hasOverdue = $installments
-                    ->where('status', 'pending')
-                    ->whereNotIn('id', $paidInstallments)
-                    ->filter(function ($installment) {
-                        return $installment->isOverdue();
-                    })
-                    ->isNotEmpty();
-
-                $pending = $installments->where('status', 'pending')->values();
-                $remainingInstallments = $pending->count();
-
-                $feeData[] = [
-                    'course' => $enrollment->course,
-                    'fee' => $enrollment->course->fee,
-                    'studentFee' => $studentFee,
-                    'installments' => $installments,
-                    'paidInstallments' => $paidInstallments,
-                    'nextPending' => $nextPending,
-                    'hasOverdue' => $hasOverdue,
-                    'remainingInstallments' => $remainingInstallments,
-                ];
+            $fee = $enrollment->studentFee;
+            if (!$fee || !$fee->installments) {
+                continue;
+            }
+            $installments = $fee->installments;
+            $courseId = (int) $enrollment->course_id;
+            $plan = $lateFeeCalculator->getActivePlan($courseId);
+            foreach ($installments as $inst) {
+                $display = $lateFeeCalculator->getDisplayData($inst, $installments, $plan, $courseId);
+                $inst->days_late = $display['days_late'];
+                $inst->total_days_late = $display['total_days_late'];
+                $inst->slab_label = $display['slab_label'];
+                $inst->late_fee_display = $display;
             }
         }
 
-        return view('student.fees.index', compact('feeData'));
-    }
+        $recentPayments = Payment::where('user_id', Auth::id())
+            ->orderByDesc('paid_at')
+            ->limit(5)
+            ->get();
 
-
-    public function pay(StudentInstallment $installment)
-    {
-        if (!Auth::user()->isStudent()) {
-            abort(403, 'Only students can make payments.');
-        }
-
-        $installment->load('studentFee.enrollment.user', 'studentFee.installments');
-        $studentFee = $installment->studentFee;
-        
-        if (!$studentFee) {
-            abort(404, 'Installment not found.');
-        }
-
-        if ($studentFee->enrollment->user_id !== Auth::id()) {
-            abort(403, 'You do not have access to this installment.');
-        }
-
-        $existingPayment = Payment::where('user_id', Auth::id())
-            ->where('installment_id', $installment->id)
-            ->first();
-
-        if ($existingPayment || $installment->status === 'paid') {
-            abort(403, 'This installment has already been paid.');
-        }
-
-        $paidInstallments = Payment::where('user_id', Auth::id())
-            ->whereIn('installment_id', $studentFee->installments->pluck('id'))
-            ->pluck('installment_id')
-            ->toArray();
-
-        $pendingInstallments = $studentFee->installments
-            ->where('status', 'pending')
-            ->whereNotIn('id', $paidInstallments)
-            ->sortBy('installment_no');
-
-        $nextPending = $pendingInstallments->first();
-
-        if (!$nextPending || $nextPending->id !== $installment->id) {
-            abort(403, 'You can only pay the next pending installment in sequence.');
-        }
-
-        Payment::create([
-            'user_id' => Auth::id(),
-            'installment_id' => $installment->id,
-            'amount' => $installment->amount,
+        return view('student.fees.index', [
+            'enrollments'    => $enrollments,
+            'recentPayments' => $recentPayments,
         ]);
-
-        $installment->update(['status' => 'paid']);
-
-        return back()->with('success', 'Payment recorded successfully.');
     }
 }

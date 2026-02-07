@@ -8,7 +8,10 @@
 <body>
     <h1>Fees Management</h1>
 
-    <p><a href="{{ route('admin.courses.index') }}">Back to Courses</a></p>
+    <p>
+        @include('admin.partials.back-button', ['back' => route('admin.courses.index')])
+        <a href="{{ route('admin.courses.late-fee-rules.index', ['course_id' => $course->id]) }}" style="margin-left: 10px;">Late Fee Rules</a>
+    </p>
 
     <table border="1" cellpadding="8" cellspacing="0">
         <thead>
@@ -25,7 +28,7 @@
                 <tr>
                     <td>{{ $fee->id }}</td>
                     <td>{{ $course->title }}</td>
-                    <td>{{ $fee->total_amount ?? '-' }}</td>
+                    <td>{{ $fee->total_fee ?? '-' }}</td>
                     <td>{{ isset($fee->status) ? ucfirst($fee->status) : 'Pending' }}</td>
                     <td>
                         @if(!isset($fee->status) || strtolower($fee->status) === 'pending')
@@ -54,7 +57,7 @@
                     <td colspan="5">
                         <form method="POST" action="{{ route('admin.courses.fees.store', $course) }}">
                             @csrf
-                            <label>Total Amount: <input type="number" name="total_amount" step="0.01" min="0" required></label>
+                            <label>Total Fee: <input type="number" name="total_fee" step="0.01" min="0" required></label>
                             <button type="submit">Create Fee</button>
                         </form>
                     </td>

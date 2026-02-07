@@ -9,9 +9,10 @@ use App\Http\Controllers\Admin\InstallmentController;
 use App\Http\Controllers\Admin\AdminStudentFeeController;
 use App\Http\Controllers\Admin\StudentFeeController as AdminStudentFeeControllerNew;
 use App\Http\Controllers\Admin\StudentInstallmentController;
+use App\Http\Controllers\Admin\CourseLateFeeRuleController;
+use App\Http\Controllers\Admin\LateFeeRuleController;
 use App\Http\Controllers\Admin\LessonController as AdminLessonController;
 use App\Http\Controllers\Admin\PanchayatController as AdminPanchayatController;
-use App\Http\Controllers\Admin\FeeSettingsController as AdminFeeSettingsController;
 use App\Http\Controllers\Admin\RazorpayController as AdminRazorpayController;
 use App\Http\Controllers\Admin\StudentController as AdminStudentController;
 use App\Http\Controllers\Admin\StudentManagementController;
@@ -79,9 +80,7 @@ Route::middleware('auth')->group(function () {
     
     // Admin Dashboard (only admin can access)
     Route::middleware('role_only:admin')->prefix('admin')->name('admin.')->group(function () {
-        Route::get('/dashboard', function () {
-            return view('admin.dashboard');
-        })->name('dashboard');
+        Route::get('/dashboard', [AdminAdminDashboardController::class, 'index'])->name('dashboard');
         Route::resource('courses', AdminCourseController::class);
         Route::resource('users', AdminUserController::class);
         Route::resource('panchayats', AdminPanchayatController::class);
@@ -111,6 +110,8 @@ Route::middleware('auth')->group(function () {
             return view('admin.fees.overview', compact('courses'));
         })->name('fees.index');
         Route::get('/courses/{course}/fees', [AdminFeeController::class, 'index'])->name('courses.fees.index');
+        Route::get('/courses/late-fee-rules', [CourseLateFeeRuleController::class, 'index'])->name('courses.late-fee-rules.index');
+        Route::post('/courses/late-fee-rules', [CourseLateFeeRuleController::class, 'store'])->name('courses.late-fee-rules.store');
         Route::middleware('block.super.admin.modifications')->group(function () {
 
             Route::get(
@@ -137,7 +138,6 @@ Route::middleware('auth')->group(function () {
             Route::get('/student-fees/{studentFee}', [AdminStudentFeeController::class, 'show'])->name('student-fees.show');
             Route::post('/student-fees/{studentFee}/split-installments', [AdminStudentFeeController::class, 'splitIntoInstallments'])->name('student-fees.split-installments');
             Route::post('/student-installments/{studentInstallment}/mark-paid', [StudentInstallmentController::class, 'markPaid'])->name('student-installments.mark-paid');
-            Route::post('/student-installments/{studentInstallment}/late-fee', [StudentInstallmentController::class, 'saveLateFee'])->name('student-installments.late-fee.save');
             Route::post('/student-installments/{studentInstallment}/mark-unpaid', [StudentInstallmentController::class, 'markUnpaid'])->name('student-installments.mark-unpaid');
             Route::get('/student-installments/{studentInstallment}/edit', [StudentInstallmentController::class, 'edit'])->name('student-installments.edit');
             Route::put('/student-installments/{studentInstallment}', [StudentInstallmentController::class, 'update'])->name('student-installments.update');
@@ -145,9 +145,13 @@ Route::middleware('auth')->group(function () {
         });
         Route::get('/razorpay/settings', [AdminRazorpayController::class, 'settings'])->name('razorpay.settings');
         Route::post('/razorpay/settings', [AdminRazorpayController::class, 'updateSettings'])->name('razorpay.settings.update');
-        Route::get('/fee-settings', [AdminFeeSettingsController::class, 'index'])->name('fee-settings.index');
-        Route::post('/fee-settings', [AdminFeeSettingsController::class, 'update'])->name('fee-settings.update');
-        Route::post('/settings/late-fee-mode', [AdminFeeSettingsController::class, 'updateLateFeeMode'])->name('settings.late-fee-mode');
+        Route::get('/late-fee-rules', [LateFeeRuleController::class, 'index'])->name('late-fee-rules.index');
+        Route::post('/late-fee-rules/set-plan', [LateFeeRuleController::class, 'setPlan'])->name('late-fee-rules.set-plan');
+        Route::get('/late-fee-rules/create', [LateFeeRuleController::class, 'create'])->name('late-fee-rules.create');
+        Route::post('/late-fee-rules', [LateFeeRuleController::class, 'store'])->name('late-fee-rules.store');
+        Route::get('/late-fee-rules/{id}/edit', [LateFeeRuleController::class, 'edit'])->name('late-fee-rules.edit');
+        Route::put('/late-fee-rules/{id}', [LateFeeRuleController::class, 'update'])->name('late-fee-rules.update');
+        Route::delete('/late-fee-rules/{id}', [LateFeeRuleController::class, 'destroy'])->name('late-fee-rules.destroy');
     });
     
     Route::middleware(['panchayat', 'panchayat.access'])->prefix('panchayat')->name('panchayat.')->group(function () {
@@ -168,6 +172,4 @@ Route::middleware('auth')->group(function () {
         Route::get('/fees', [StudentFeeController::class, 'index'])->name('fees.index');
         Route::get('/pay/{installment}', [StudentPaymentController::class, 'pay'])->name('pay');
     });
-
-    Route::post('/razorpay/webhook', [RazorpayWebhookController::class, 'handle'])->name('razorpay.webhook');
 });

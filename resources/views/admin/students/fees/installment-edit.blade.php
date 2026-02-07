@@ -10,7 +10,7 @@
     <div class="container py-4">
         <div class="d-flex justify-content-between align-items-center mb-4">
             <h1 class="h3 mb-0">Edit Installment #{{ $installment->installment_no }}</h1>
-            <a href="{{ route('admin.student-fees.installments.index', $studentFee) }}" class="btn btn-outline-secondary btn-sm">Back to Installments</a>
+            @include('admin.partials.back-button', ['back' => route('admin.student-fees.installments.index', $studentFee)])
         </div>
 
         @if(session('success'))
@@ -46,19 +46,6 @@
                             <label for="due_date" class="form-label">Due Date <span class="text-danger">*</span></label>
                             <input type="date" name="due_date" id="due_date" class="form-control" required
                                    value="{{ old('due_date', $installment->due_date ? $installment->due_date->format('Y-m-d') : '') }}">
-                        </div>
-                        <div class="col-12"><hr class="my-2"><strong>Late fee slabs</strong></div>
-                        <div class="col-md-4">
-                            <label for="late_fee_1_3" class="form-label">Late Fee 1–3 days (₹)</label>
-                            <input type="number" name="late_fee_1_3" id="late_fee_1_3" class="form-control" step="0.01" min="0" value="{{ old('late_fee_1_3', $installment->lateFees->firstWhere('days_from', 1)?->late_amount ?? 0) }}">
-                        </div>
-                        <div class="col-md-4">
-                            <label for="late_fee_4_7" class="form-label">Late Fee 4–7 days (₹)</label>
-                            <input type="number" name="late_fee_4_7" id="late_fee_4_7" class="form-control" step="0.01" min="0" value="{{ old('late_fee_4_7', $installment->lateFees->firstWhere('days_from', 4)?->late_amount ?? 0) }}">
-                        </div>
-                        <div class="col-md-4">
-                            <label for="late_fee_8_plus" class="form-label">Late Fee 8+ days (₹)</label>
-                            <input type="number" name="late_fee_8_plus" id="late_fee_8_plus" class="form-control" step="0.01" min="0" value="{{ old('late_fee_8_plus', $installment->lateFees->firstWhere('days_from', 8)?->late_amount ?? 0) }}">
                         </div>
                         <div class="col-12 d-flex gap-2">
                             <button type="submit" class="btn btn-primary">Update Installment</button>

@@ -21,7 +21,7 @@
 <body>
     <div class="header">
         <h1>Panchayats Management</h1>
-        <a href="{{ route('admin.dashboard') }}" class="btn">Back to Dashboard</a>
+        @include('admin.partials.back-button')
         <a href="{{ route('admin.panchayats.create') }}" class="btn">Create Panchayat</a>
     </div>
 

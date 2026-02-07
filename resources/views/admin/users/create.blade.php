@@ -20,7 +20,7 @@
 <body>
     <div class="header">
         <h1>Create User</h1>
-        <a href="{{ route('admin.users.index') }}">Back</a>
+        @include('admin.partials.back-button', ['back' => route('admin.users.index')])
     </div>
 
     <div class="container">

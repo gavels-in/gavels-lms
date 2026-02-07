@@ -14,8 +14,7 @@ return new class extends Migration
             if (!Schema::hasColumn('installments', 'student_fee_id')) {
 
                 $table->unsignedBigInteger('student_fee_id')
-                      ->nullable()
-                      ->after('enrollment_id');
+                      ->nullable();
 
                 $table->foreign('student_fee_id')
                       ->references('id')
@@ -37,3 +36,4 @@ return new class extends Migration
         });
     }
 };
+

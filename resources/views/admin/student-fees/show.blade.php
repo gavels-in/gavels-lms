@@ -19,12 +19,15 @@
         .info-row { margin-bottom: 15px; }
         .info-label { font-weight: bold; display: inline-block; width: 150px; }
         .alert { padding: 12px; margin-bottom: 20px; background: #d4edda; color: #155724; border-radius: 4px; }
+        .badge-paid { color: #0f766e; }
+        .badge-pending { color: #92400e; }
+        .text-muted { color: #64748b; font-size: 0.875rem; }
     </style>
 </head>
 <body>
     <div class="header">
         <h1>Student Fee Details</h1>
-        <a href="{{ route('admin.student-fees.index') }}" class="btn btn-secondary">Back to List</a>
+        @include('admin.partials.back-button', ['back' => route('admin.student-fees.index')])
         @if(isset($studentFee) && $studentFee && $studentFee->id)
             <a href="{{ route('admin.student-fees.installments.index', ['studentFee' => $studentFee->id]) }}" class="btn">Manage Installments</a>
         @else
@@ -55,6 +58,14 @@
                 <span class="info-label">Paid Amount:</span>
                 <span>₹{{ number_format($studentFee->installments->where('status', 'paid')->sum(function($installment) { return $installment->paid_amount ?? 0; }), 2) }}</span>
             </div>
+            @php
+                $paidTotal = $studentFee->installments->where('status', 'paid')->sum(function($i) { return $i->paid_amount ?? 0; });
+                $dueAmount = max(0, (float)$studentFee->total_fee - (float)$paidTotal);
+            @endphp
+            <div class="info-row">
+                <span class="info-label">Due Amount:</span>
+                <span>₹{{ number_format($dueAmount, 2) }}</span>
+            </div>
             <div class="info-row">
                 <span class="info-label">Status:</span>
                 <span>{{ ucfirst($studentFee->status) }}</span>
@@ -81,22 +92,8 @@
                             <td>₹{{ number_format($installment->amount, 2) }}</td>
                             <td>{{ $installment->due_date ? $installment->due_date->format('M d, Y') : '-' }}</td>
                             <td>₹{{ number_format($installment->paid_amount ?? 0, 2) }}</td>
-                            <td>{{ ucfirst($installment->status ?? 'pending') }}</td>
-                            <td>
-                                @if($installment->status === 'pending')
-                                    <form method="POST" action="{{ route('admin.installments.mark_paid', $installment) }}" style="display: inline;">
-                                        @csrf
-                                        <input type="number" name="paid_amount" step="0.01" min="1" max="{{ $installment->amount }}" required style="width: 100px; margin-right: 5px;" placeholder="Amount">
-                                        <button type="submit" class="btn" style="padding: 4px 8px; font-size: 12px;">Mark Paid</button>
-                                    </form>
-                                @else
-                                    <span>Paid</span>
-                                    <form method="POST" action="{{ route('admin.installments.mark_unpaid', $installment) }}" style="display: inline; margin-left: 5px;">
-                                        @csrf
-                                        <button type="submit" class="btn" style="padding: 4px 8px; font-size: 12px;">Mark Unpaid</button>
-                                    </form>
-                                @endif
-                            </td>
+                            <td><span class="badge-{{ $installment->status === 'paid' ? 'paid' : 'pending' }}">{{ ucfirst($installment->status ?? 'pending') }}</span></td>
+                            <td><span class="text-muted">Managed via Installments</span></td>
                         </tr>
                     @empty
                         <tr>

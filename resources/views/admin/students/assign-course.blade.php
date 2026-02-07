@@ -24,7 +24,7 @@
 <body>
     <div class="header">
         <h1>Assign Course to {{ $student->name }}</h1>
-        <a href="{{ route('admin.students.show', $student) }}" class="btn btn-secondary">Back</a>
+        @include('admin.partials.back-button', ['back' => route('admin.students.show', $student)])
         {{-- Enrollment is decoupled from fee: proceed to fee management even if already enrolled --}}
         <a href="{{ route('admin.students.fees.index', $student) }}" class="btn">Proceed to Fee / Manage Installments</a>
     </div>

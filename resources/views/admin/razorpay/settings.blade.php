@@ -15,18 +15,31 @@
         input { width: 100%; padding: 8px; border: 1px solid #ddd; border-radius: 4px; }
         .btn { padding: 10px 20px; background: #4a90e2; color: white; border: none; border-radius: 4px; cursor: pointer; }
         .alert { padding: 12px; margin-bottom: 20px; background: #d4edda; color: #155724; border-radius: 4px; }
+        .alert-error { padding: 12px; margin-bottom: 20px; background: #f8d7da; color: #721c24; border-radius: 4px; }
     </style>
 </head>
 <body>
     <div class="header">
         <h1>Razorpay Settings</h1>
-        <a href="{{ route('admin.dashboard') }}">Back to Dashboard</a>
+        @include('admin.partials.back-button')
     </div>
 
     <div class="container">
         <div class="card">
             @if(session('success'))
                 <div class="alert">{{ session('success') }}</div>
+            @endif
+
+            @if(session('error'))
+                <div class="alert-error">{{ session('error') }}</div>
+            @endif
+
+            @if ($errors->any())
+                <div class="alert-error">
+                    @foreach ($errors->all() as $error)
+                        <div>{{ $error }}</div>
+                    @endforeach
+                </div>
             @endif
 
             <form method="POST" action="{{ route('admin.razorpay.settings.update') }}">
@@ -43,8 +56,8 @@
                 </div>
 
                 <div class="form-group">
-                    <label>Webhook Secret</label>
-                    <input type="password" name="webhook_secret" value="" placeholder="{{ $settings?->webhook_secret ? 'Enter new secret to update' : '' }}">
+                    <label>Webhook Secret *</label>
+                    <input type="password" name="webhook_secret" value="" placeholder="{{ $settings?->webhook_secret ? 'Enter new secret to update' : '' }}" required>
                 </div>
 
                 <button type="submit" class="btn">Save Settings</button>

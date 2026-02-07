@@ -26,7 +26,7 @@
 <body>
     <div class="header">
         <h1>Student Fees - {{ $student->name }}</h1>
-        <a href="{{ route('admin.students.index') }}" class="btn btn-secondary">Back to Students</a>
+        @include('admin.partials.back-button', ['back' => route('admin.students.index')])
     </div>
 
     <div class="container">
@@ -37,20 +37,21 @@
             <div class="alert alert-error">{{ session('error') }}</div>
         @endif
 
-        @forelse($enrollments as $enrollment)
+        @if($enrollments && $enrollments->count() > 0)
+            @foreach($enrollments as $enrollment)
             <div class="card course-section">
-                <div class="course-title">{{ $enrollment->course->title }}</div>
+                <div class="course-title">{{ $enrollment->course?->title ?? '—' }}</div>
 
-                @if($enrollment->course->fee)
+                @if($enrollment->course?->fee)
                     @php
-                        $courseFee = $enrollment->course->fee;
+                        $courseFee = $enrollment->course?->fee;
                         $isApproved = isset($courseFee->status) && strtolower($courseFee->status) === 'approved';
                         $studentFee = $enrollment->studentFee;
                     @endphp
 
                     @if($isApproved)
                         <div style="margin-bottom: 10px;">
-                            <strong>Total Course Fee:</strong> ₹{{ number_format($courseFee->total_amount, 2) }}
+                            <strong>Total Course Fee:</strong> ₹{{ number_format($courseFee->total_fee, 2) }}
                         </div>
 
                         @if($studentFee)
@@ -112,11 +113,12 @@
                     <p>No fee set for this course.</p>
                 @endif
             </div>
-        @empty
+            @endforeach
+        @else
             <div class="card">
                 <p>Student is not enrolled in any courses.</p>
             </div>
-        @endforelse
+        @endif
     </div>
 </body>
 </html>

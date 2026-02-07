@@ -8,7 +8,7 @@
 <body>
     <h1>Fees Overview</h1>
 
-    <p><a href="{{ route('admin.dashboard') }}">Back to Dashboard</a></p>
+    <p>@include('admin.partials.back-button')</p>
 
     <table border="1" cellpadding="8" cellspacing="0">
         <thead>
@@ -23,7 +23,7 @@
             @forelse($courses as $course)
                 <tr>
                     <td>{{ $course->title }}</td>
-                    <td>{{ $course->fee ? number_format($course->fee->total_amount, 2) : '-' }}</td>
+                    <td>{{ $course->fee ? number_format($course->fee->total_fee, 2) : '-' }}</td>
                     <td>{{ $course->fee && isset($course->fee->status) ? ucfirst($course->fee->status) : ($course->fee ? 'Pending' : 'No Fee') }}</td>
                     <td>
                         <a href="{{ route('admin.courses.fees.index', $course) }}">Manage Fees</a>

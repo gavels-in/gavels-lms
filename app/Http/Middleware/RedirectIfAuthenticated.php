@@ -28,7 +28,7 @@ class RedirectIfAuthenticated
                 if ($user->isPanchayat()) {
                     return redirect('/panchayat/dashboard');
                 }
-                
+
                 return redirect('/student/dashboard');
             }
         }

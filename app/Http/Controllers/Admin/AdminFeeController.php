@@ -29,10 +29,10 @@ class AdminFeeController extends Controller
     public function store(Request $request, Course $course)
     {
         $this->authorize('create', Fee::class);
-        $validated = $request->validate(['total_amount' => ['required', 'numeric', 'min:0']]);
+        $validated = $request->validate(['total_fee' => ['required', 'numeric', 'min:0']]);
         Fee::updateOrCreate(
             ['course_id' => $course->id],
-            ['total_amount' => $validated['total_amount']]
+            ['total_fee' => $validated['total_fee']]
         );
         return redirect()->route('admin.courses.fees.index', $course)->with('success', 'Fee set successfully.');
     }
@@ -86,8 +86,11 @@ class AdminFeeController extends Controller
             'amount' => $validated['paid_amount'],
         ]);
 
-        // Update installment status to paid
-        $installment->update(['status' => 'paid']);
+        $installment->update([
+            'status' => 'paid',
+            'paid_at' => now(),
+            'paid_amount' => (float) $installment->amount,
+        ]);
 
         return back()->with('success', 'Installment marked as paid.');
     }

@@ -45,11 +45,9 @@ class AuthController extends Controller
                 return redirect()->intended('/student/dashboard');
             }
 
-            // Invalid role - logout and redirect with error
             Auth::logout();
             $request->session()->invalidate();
             $request->session()->regenerateToken();
-
             return redirect('/login')->withErrors([
                 'email' => 'Your account has an invalid role. Please contact administrator.',
             ]);

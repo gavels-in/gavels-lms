@@ -111,7 +111,7 @@
     <div class="header">
         <div class="header-content">
             <h1>Enrollments Management</h1>
-            <a href="{{ route('admin.dashboard') }}" class="btn btn-secondary">Back to Dashboard</a>
+            @include('admin.partials.back-button')
         </div>
     </div>
 

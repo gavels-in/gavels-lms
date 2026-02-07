@@ -28,7 +28,8 @@
             "Database\\Seeders\\": "database/seeders/"
         },
         "files": [
-            "app/Helpers/roles.php"
+            "app/Helpers/roles.php",
+            "app/Helpers/LateFeeHelper.php"
         ]
     },
     "autoload-dev": {

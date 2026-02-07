@@ -7,60 +7,105 @@ use App\Models\Installment;
 use App\Models\Payment;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 
 class InstallmentController extends Controller
 {
     /**
-     * Mark installment as paid with paid amount
-     * Validates paid_amount, saves payment record, and updates installment status
+     * Mark installment as PAID
+     *
+     * RULES:
+     * - Late fee is NOT stored in DB
+     * - paid_amount must be EXACT amount admin receives (base + late fee if any)
+     * - installment amount NEVER changes
+     * - No days/subtractions on mark paid
      */
     public function markPaid(Request $request, Installment $installment)
     {
-        // Validate paid_amount: required, numeric, min 1, max installment amount
-        $validated = $request->validate([
-            'paid_amount' => ['required', 'numeric', 'min:1', 'max:' . $installment->amount],
-        ]);
-
-        // Prevent marking already paid installments
+        // ❌ Already paid protection
         if ($installment->status === 'paid') {
             return back()->with('error', 'This installment is already marked as paid.');
         }
 
-        // Update installment with paid amount and status
-        $installment->update([
-            'paid_amount' => $validated['paid_amount'],
-            'paid_at' => now(),
-            'status' => 'paid',
+        /**
+         * paid_amount:
+         * - Comes from UI
+         * - May include late fee (runtime calculated)
+         * - We trust UI because admin controls it
+         */
+        $validated = $request->validate([
+            'paid_amount' => ['required', 'numeric', 'min:1'],
         ]);
 
-        // Create payment record (using admin user ID)
-        Payment::create([
-            'user_id' => Auth::id(),
-            'installment_id' => $installment->id,
-            'amount' => $validated['paid_amount'],
-        ]);
+        DB::transaction(function () use ($installment, $validated) {
 
-        return back()->with('success', 'Installment marked as paid.');
+            // 1️⃣ Update installment (ONLY payment facts)
+            $installment->update([
+                'paid_amount' => (float) $validated['paid_amount'], // ✅ FIXED
+                'paid_at'     => now(),
+                'status'      => 'paid',
+            ]);
+
+            // 2️⃣ Create payment record (ledger entry)
+            Payment::create([
+                'user_id'        => Auth::id(),
+                'installment_id'=> $installment->id,
+                'amount'         => (float) $validated['paid_amount'],
+            ]);
+
+            /**
+             * ❌ DO NOT:
+             * - modify days_late
+             * - modify total_days_late
+             * - modify slab
+             * - modify plan
+             * - modify course fee
+             *
+             * Late fee is runtime only.
+             */
+        });
+
+        return back()->with('success', 'Installment marked as paid successfully.');
     }
 
     /**
-     * Mark installment as unpaid
-     * Resets paid_amount, paid_at, and status to pending
+     * Mark installment as UNPAID
+     *
+     * RULES:
+     * - DO NOT recalculate days here
+     * - DO NOT touch late fee logic
+     * - Just rollback payment state
      */
     public function markUnpaid(Installment $installment)
     {
-        // Prevent marking unpaid if already pending
+        // ❌ Already pending protection
         if ($installment->status === 'pending') {
-            return back()->with('error', 'This installment is already pending.');
+            return back()->with('error', 'This installment is already unpaid.');
         }
 
-        // Reset installment to unpaid
-        $installment->update([
-            'paid_amount' => null,
-            'paid_at' => null,
-            'status' => 'pending',
-        ]);
+        DB::transaction(function () use ($installment) {
 
-        return back()->with('success', 'Installment marked as unpaid.');
+            // 1️⃣ Delete related payments (safe rollback)
+            Payment::where('installment_id', $installment->id)->delete();
+
+            // 2️⃣ Reset installment payment fields
+            $installment->update([
+                'paid_amount' => null,
+                'paid_at'     => null,
+                'status'      => 'pending',
+            ]);
+
+            /**
+             * ❌ DO NOT:
+             * - touch days_late
+             * - touch total_days_late
+             * - touch plan/slab
+             *
+             * Those will be recalculated at runtime
+             * based on due_date vs today.
+             */
+        });
+
+        return back()->with('success', 'Installment marked as unpaid successfully.');
     }
 }

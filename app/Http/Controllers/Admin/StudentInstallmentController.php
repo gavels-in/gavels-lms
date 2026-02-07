@@ -3,41 +3,148 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
-use App\Models\InstallmentLateFee;
 use App\Models\StudentFee;
 use App\Models\StudentInstallment;
-use App\Services\LateFeeService;
+use App\Services\CourseLateFeeRuleProvider;
+use App\Services\LateFeeCalculatorService;
+use Carbon\Carbon;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 class StudentInstallmentController extends Controller
 {
-    /**
-     * Manage Installments page. DISPLAY ONLY: late fee is read-only info per row (Blade uses LateFeeService::computeLateFeeForInstallment).
-     * Late fee is NEVER added during rendering. Added ONLY in markPaid() when final installment AND all earlier paid.
-     */
-    public function index(Request $request)
+    public function index(Request $request, LateFeeCalculatorService $lateFeeCalculator)
     {
-        $studentFee = StudentFee::findOrFail($request->route('studentFee'));
+        $studentFee = StudentFee::with('enrollment')->findOrFail($request->route('studentFee'));
+        $courseId = (int) ($studentFee->enrollment?->course_id ?? 0) ?: null;
 
-        $installments = StudentInstallment::with('lateFees')
-            ->where('student_fee_id', $studentFee->id)
+        $installments = StudentInstallment::where('fee_id', $studentFee->id)
             ->orderBy('installment_no')
             ->get();
 
+            $plan = $lateFeeCalculator->getActivePlan($courseId);
+
         foreach ($installments as $inst) {
-            $inst->days_late = $inst->due_date
-                ? max(0, (int) $inst->due_date->copy()->startOfDay()->diffInDays(now()->startOfDay(), false))
-                : 0;
+            $inst->pending_amount = max(0, (float) $inst->amount - (float) ($inst->paid_amount ?? 0));
+            $inst->late_fee_plan = $plan;
+
+            $display = $lateFeeCalculator->getDisplayData($inst, $installments, $plan, $courseId);
+            $inst->days_late = $display['days_late'];
+            $inst->total_days_late = $display['total_days_late'];
+            $inst->late_fee_rule_label = $display['slab_label'];
+            $inst->applied_installment_id = $display['applied_installment_id'];
+            // Late fee amount NOT shown in list; applies only on Mark Paid. Store expected_payable for form pre-fill.
+            $inst->expected_payable = $inst->status === 'pending'
+                ? $lateFeeCalculator->getPayable($inst, $installments, null, $courseId)
+                : (float) $inst->amount;
         }
 
         $allocatedFee = (float) $installments->sum('amount');
 
+        $lateFeeBreakdown = ($plan === 'B' && $courseId !== null)
+            ? $this->getPlanBLateFeeBreakdownForView($installments, $courseId)
+            : null;
+
         return view('admin.students.fees.installments', [
-            'studentFee'    => $studentFee,
-            'installments'  => $installments,
-            'lateFeeMode'   => LateFeeService::getMode(),
-            'allocatedFee'  => $allocatedFee,
+            'studentFee'       => $studentFee,
+            'installments'     => $installments,
+            'allocatedFee'     => $allocatedFee,
+            'lateFeePlan'      => $plan,
+            'lateFeeBreakdown' => $lateFeeBreakdown,
         ]);
+    }
+
+    /**
+     * View-only helper: builds Plan B late fee breakdown for display.
+     * Does NOT modify any business logic. Uses CourseLateFeeRuleProvider for rules only.
+     * Shows breakdown even when all installments are paid (for historical visibility).
+     */
+    private function getPlanBLateFeeBreakdownForView(Collection $installments, int $courseId): ?array
+    {
+        if ($installments->isEmpty()) {
+            return null;
+        }
+
+        $pending = $installments->filter(fn ($i) => ($i->status ?? null) === 'pending');
+        $lastInstallmentNo = $pending->isNotEmpty()
+            ? (int) ($pending->sortByDesc('installment_no')->first()->installment_no ?? 0)
+            : (int) ($installments->max('installment_no') ?? 0);
+        $inSequence = $installments->filter(fn ($i) => (int) ($i->installment_no ?? 0) <= $lastInstallmentNo)
+            ->sortBy('installment_no')
+            ->values();
+
+        $ruleProvider = app(CourseLateFeeRuleProvider::class);
+        $rules = $ruleProvider->getRulesForCourseAndPlan($courseId, 'B');
+        if (empty($rules)) {
+            return null;
+        }
+
+        $today = now()->startOfDay();
+        $rows = [];
+        $totalLateFee = 0.0;
+        $hasAnyDaysLate = false;
+
+        foreach ($inSequence as $inst) {
+            $daysLate = 0;
+            if ($inst->due_date) {
+                $due = Carbon::parse($inst->due_date)->startOfDay();
+                $daysLate = $due->lt($today) ? (int) $due->diffInDays($today) : 0;
+            }
+            if ($daysLate > 0) {
+                $hasAnyDaysLate = true;
+            }
+
+            $rule = $this->findApplicableRuleForView($daysLate, $rules);
+            $lateFee = $rule ? (float) ($rule['amount'] ?? 0) : 0.0;
+            $slabLabel = $rule ? $this->formatSlabLabelForView($rule) : '—';
+
+            $totalLateFee += $lateFee;
+            $rows[] = [
+                'installment_no' => $inst->installment_no,
+                'due_date'       => $inst->due_date,
+                'days_late'      => $daysLate,
+                'slab_label'     => $slabLabel,
+                'late_fee'       => $lateFee,
+            ];
+        }
+
+        if (!$hasAnyDaysLate) {
+            return null;
+        }
+
+        return [
+            'rows'                => $rows,
+            'total_late_fee'      => round($totalLateFee, 2),
+            'last_installment_no' => $lastInstallmentNo,
+        ];
+    }
+
+    private function findApplicableRuleForView(int $daysLate, array $rules): ?array
+    {
+        foreach ($rules as $rule) {
+            $from = (int) ($rule['from_days'] ?? 0);
+            $to = $rule['to_days'] ?? null;
+            $matches = $daysLate >= $from;
+            if ($to !== null) {
+                $matches = $matches && $daysLate <= (int) $to;
+            }
+            if ($matches) {
+                return $rule;
+            }
+        }
+        return null;
+    }
+
+    private function formatSlabLabelForView(array $rule): string
+    {
+        $from = (int) ($rule['from_days'] ?? 0);
+        $to = $rule['to_days'] ?? null;
+        if ($to === null || (int) $to >= 999) {
+            return $from . '+ days';
+        }
+        return $from . '–' . $to . ' days';
     }
 
     public function store(Request $request, StudentFee $studentFee)
@@ -47,7 +154,7 @@ class StudentInstallmentController extends Controller
             'due_date' => 'required|date',
         ]);
 
-        $allocated = (float) StudentInstallment::where('student_fee_id', $studentFee->id)->sum('amount');
+        $allocated = (float) StudentInstallment::where('fee_id', $studentFee->id)->sum('amount');
         $totalFee = (float) $studentFee->total_fee;
         $newTotal = $allocated + (float) $data['amount'];
         if ($newTotal > $totalFee) {
@@ -55,8 +162,8 @@ class StudentInstallmentController extends Controller
         }
 
         StudentInstallment::create([
-            'student_fee_id' => $studentFee->id,
-            'installment_no' => StudentInstallment::where('student_fee_id', $studentFee->id)->max('installment_no') + 1,
+            'fee_id'         => $studentFee->id,
+            'installment_no' => StudentInstallment::where('fee_id', $studentFee->id)->max('installment_no') + 1,
             'amount'         => $data['amount'],
             'due_date'       => $data['due_date'],
             'status'         => 'pending',
@@ -65,19 +172,19 @@ class StudentInstallmentController extends Controller
         return back()->with('success', 'Installment added');
     }
 
-    /**
-     * Mark installment as paid. Late fee is ADDED HERE ONLY (not during rendering).
-     * MODE CHECK FIRST: Mode A and Mode B use completely separate paths. Mode A unchanged.
-     */
-    public function markPaid(StudentInstallment $studentInstallment)
+    public function markPaid(Request $request, StudentInstallment $studentInstallment, LateFeeCalculatorService $lateFeeCalculator)
     {
         if ($studentInstallment->status === 'paid') {
             return back()->with('error', 'Already paid');
         }
 
-        $studentInstallment->load('lateFees');
+        $studentInstallment->loadMissing('studentFee.enrollment');
 
-        $earliestPending = StudentInstallment::where('student_fee_id', $studentInstallment->student_fee_id)
+        $validated = $request->validate([
+            'paid_amount' => ['required', 'numeric', 'min:1'],
+        ]);
+
+        $earliestPending = StudentInstallment::where('fee_id', $studentInstallment->fee_id)
             ->where('status', 'pending')
             ->orderBy('installment_no', 'asc')
             ->first();
@@ -85,53 +192,27 @@ class StudentInstallmentController extends Controller
             return back()->with('error', 'Installments must be paid in sequence. Please pay earlier installment first.');
         }
 
-        if (LateFeeService::getMode() === 'per_installment') {
-            // MODE A — DO NOT TOUCH
-            // EXECUTE EXISTING CODE AND RETURN
-            $lateAmount = LateFeeService::lateFeeAmountForPayment($studentInstallment);
-            $payableAmount = (float) $studentInstallment->amount + $lateAmount;
-            $studentInstallment->update([
-                'status'      => 'paid',
-                'paid_at'     => now(),
-                'paid_amount' => $payableAmount,
-            ]);
-            return back()->with('success', 'Installment marked as paid');
+        // Recalculate expected payable at payment time (base + late fee). Must match submitted amount.
+        $installments = StudentInstallment::where('fee_id', $studentInstallment->fee_id)->orderBy('installment_no')->get();
+        $studentFee = $studentInstallment->studentFee;
+        $courseId = (int) ($studentFee->enrollment?->course_id ?? 0) ?: null;
+        $expectedPayable = $lateFeeCalculator->getPayable($studentInstallment, $installments, null, $courseId);
+        $submitted = round((float) $validated['paid_amount'], 2);
+        $expected = round($expectedPayable, 2);
+        if (abs($submitted - $expected) > 0.01) {
+            return back()->with('error', sprintf(
+                'Paid amount (₹%s) must match expected payable (₹%s including late fee if applicable).',
+                number_format($submitted, 2),
+                number_format($expected, 2)
+            ));
         }
 
-        // MODE B only: last_installment. No shared path with Mode A.
-        if (! LateFeeService::isLastUnpaidInstallment($studentInstallment)) {
-            $studentInstallment->update([
-                'status'      => 'paid',
-                'paid_at'     => now(),
-                'paid_amount' => (float) $studentInstallment->amount,
-            ]);
-            return back()->with('success', 'Installment marked as paid');
-        }
-        $alreadyApplied = StudentInstallment::where('student_fee_id', $studentInstallment->student_fee_id)
-            ->whereNotNull('paid_amount')
-            ->whereColumn('paid_amount', '>', 'amount')
-            ->exists();
-        if ($alreadyApplied) {
-            $studentInstallment->update([
-                'status'      => 'paid',
-                'paid_at'     => now(),
-                'paid_amount' => (float) $studentInstallment->amount,
-            ]);
-            return back()->with('success', 'Installment marked as paid');
-        }
-        $allInstallments = StudentInstallment::with('lateFees')
-            ->where('student_fee_id', $studentInstallment->student_fee_id)
-            ->get();
-        $totalLateFee = 0.0;
-        foreach ($allInstallments as $inst) {
-            $totalLateFee += LateFeeService::computeLateFeeForInstallment($inst);
-        }
-        $payableAmount = (float) $studentInstallment->amount + $totalLateFee;
         $studentInstallment->update([
             'status'      => 'paid',
             'paid_at'     => now(),
-            'paid_amount' => $payableAmount,
+            'paid_amount' => $submitted,
         ]);
+
         return back()->with('success', 'Installment marked as paid');
     }
 
@@ -141,10 +222,10 @@ class StudentInstallmentController extends Controller
             return back()->with('error', 'Only paid installments can be marked unpaid');
         }
 
+        // Admin unpaid → student re-payment allowed
         $studentInstallment->update([
-            'status'      => 'pending',
-            'paid_at'     => null,
-            'paid_amount' => null,
+            'status'  => 'pending',
+            'paid_at' => null,
         ]);
 
         return back()->with('success', 'Installment marked as unpaid');
@@ -152,7 +233,11 @@ class StudentInstallmentController extends Controller
 
     public function edit(StudentInstallment $studentInstallment)
     {
-        $studentInstallment->load('lateFees');
+        if ($studentInstallment->status === 'paid') {
+            return back()->with('error', 'Paid installments cannot be edited.');
+        }
+
+        $studentInstallment->pending_amount = max(0, (float) $studentInstallment->amount - (float) ($studentInstallment->paid_amount ?? 0));
 
         return view('admin.students.fees.installment-edit', [
             'installment' => $studentInstallment,
@@ -162,15 +247,16 @@ class StudentInstallmentController extends Controller
 
     public function update(Request $request, StudentInstallment $studentInstallment)
     {
+        if ($studentInstallment->status === 'paid') {
+            return back()->with('error', 'Paid installments cannot be edited.');
+        }
+
         $data = $request->validate([
-            'amount'        => 'required|numeric|min:1',
-            'due_date'      => 'required|date',
-            'late_fee_1_3'  => 'nullable|numeric|min:0',
-            'late_fee_4_7'  => 'nullable|numeric|min:0',
-            'late_fee_8_plus' => 'nullable|numeric|min:0',
+            'amount'   => 'required|numeric|min:1',
+            'due_date' => 'required|date',
         ]);
 
-        $allocatedOthers = (float) StudentInstallment::where('student_fee_id', $studentInstallment->student_fee_id)
+        $allocatedOthers = (float) StudentInstallment::where('fee_id', $studentInstallment->fee_id)
             ->where('id', '!=', $studentInstallment->id)
             ->sum('amount');
         $totalFee = (float) $studentInstallment->studentFee->total_fee;
@@ -183,23 +269,6 @@ class StudentInstallmentController extends Controller
             'amount'   => $data['amount'],
             'due_date' => $data['due_date'],
         ]);
-
-        $slabs = [
-            [1, 3,   (float) ($data['late_fee_1_3'] ?? 0)],
-            [4, 7,   (float) ($data['late_fee_4_7'] ?? 0)],
-            [8, 999, (float) ($data['late_fee_8_plus'] ?? 0)],
-        ];
-
-        foreach ($slabs as [$from, $to, $amt]) {
-            InstallmentLateFee::updateOrCreate(
-                [
-                    'installment_id' => $studentInstallment->id,
-                    'days_from'      => $from,
-                    'days_to'        => $to,
-                ],
-                ['late_amount' => $amt]
-            );
-        }
 
         return redirect()
             ->route('admin.student-fees.installments.index', $studentInstallment->studentFee)

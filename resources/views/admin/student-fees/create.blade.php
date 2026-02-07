@@ -30,7 +30,7 @@
 <body>
     <div class="header">
         <h1>Create Student Fee</h1>
-        <a href="{{ route('admin.student-fees.index') }}" class="btn btn-secondary">Back to List</a>
+        @include('admin.partials.back-button', ['back' => route('admin.student-fees.index')])
     </div>
 
     <div class="container">
@@ -59,7 +59,7 @@
                     <select name="course_id" id="course_id" required>
                         <option value="">Select Course</option>
                         @foreach($courses as $course)
-                            <option value="{{ $course->id }}" data-fee="{{ $course->fee ? $course->fee->total_amount : 0 }}" {{ old('course_id') == $course->id ? 'selected' : '' }}>
+                            <option value="{{ $course->id }}" data-fee="{{ $course->fee ? $course->fee->total_fee : 0 }}" {{ old('course_id') == $course->id ? 'selected' : '' }}>
                                 {{ $course->title }}
                             </option>
                         @endforeach

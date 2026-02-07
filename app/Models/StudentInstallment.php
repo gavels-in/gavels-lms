@@ -2,18 +2,20 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class StudentInstallment extends Model
 {
+    use HasFactory;
+
     protected $table = 'installments';
 
     public $timestamps = false;
 
     protected $fillable = [
-        'student_fee_id',
+        'fee_id',
         'installment_no',
         'amount',
         'due_date',
@@ -34,12 +36,7 @@ class StudentInstallment extends Model
 
     public function studentFee(): BelongsTo
     {
-        return $this->belongsTo(StudentFee::class, 'student_fee_id');
-    }
-
-    public function lateFees(): HasMany
-    {
-        return $this->hasMany(InstallmentLateFee::class, 'installment_id');
+        return $this->belongsTo(StudentFee::class, 'fee_id', 'id');
     }
 
     public function isOverdue(): bool

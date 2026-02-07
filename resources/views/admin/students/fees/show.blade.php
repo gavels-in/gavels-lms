@@ -25,7 +25,7 @@
 <body>
     <div class="header">
         <h1>Student Fee Details</h1>
-        <a href="{{ route('admin.students.fees.index', $student) }}" class="btn btn-secondary">Back to Fees</a>
+        @include('admin.partials.back-button', ['back' => route('admin.students.fees.index', $student)])
         @if(isset($studentFee) && $studentFee && $studentFee->id)
             <a href="{{ route('admin.student-fees.installments.index', ['studentFee' => $studentFee->id]) }}" class="btn">Manage Installments</a>
         @else
@@ -66,6 +66,7 @@
                         <th>Amount</th>
                         <th>Due Date</th>
                         <th>Status</th>
+                        <th>Late Fee</th>
                         <th>Paid Amount</th>
                         <th>Actions</th>
                     </tr>
@@ -77,17 +78,13 @@
                             <td>₹{{ number_format($installment->amount, 2) }}</td>
                             <td>{{ $installment->due_date->format('M d, Y') }}</td>
                             <td>{{ ucfirst($installment->status) }}</td>
+                            <td>{{ $installment->status === 'pending' ? 'Applies on payment' : '—' }}</td>
                             <td>₹{{ number_format($installment->paid_amount ?? 0, 2) }}</td>
                             <td>
                                 @if($installment->status === 'pending')
-                                    <form method="POST" action="{{ route('admin.student-installments.mark-paid', $installment) }}" style="display: inline;">
-                                        @csrf
-                                        <input type="number" name="paid_amount" step="0.01" min="0.01" max="{{ $installment->amount }}" required style="width: 100px; padding: 4px; margin-right: 5px;">
-                                        <button type="submit" class="btn" style="padding: 4px 8px; font-size: 12px;">Mark Paid</button>
-                                    </form>
+                                    <span class="text-muted" style="font-size: 0.875rem;">Use Manage Installments to mark paid (late fee applied at payment).</span>
                                 @else
-                                    <span>Paid</span>
-                                    <form method="POST" action="{{ route('admin.student-installments.mark-unpaid', $installment) }}" style="display: inline; margin-left: 5px;">
+                                    <form method="POST" action="{{ route('admin.student-installments.mark-unpaid', $installment) }}" style="display: inline;">
                                         @csrf
                                         <button type="submit" class="btn btn-danger" style="padding: 4px 8px; font-size: 12px;">Mark Unpaid</button>
                                     </form>
@@ -96,7 +93,7 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="6">No installments found.</td>
+                            <td colspan="7">No installments found.</td>
                         </tr>
                     @endforelse
                 </tbody>

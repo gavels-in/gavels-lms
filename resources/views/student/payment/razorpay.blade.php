@@ -27,9 +27,14 @@
         <div class="card">
             <h2>{{ $installment->studentFee->enrollment->course->title ?? 'Installment' }}</h2>
             <p>Installment #{{ $installment->installment_no }}</p>
-            <div class="amount">₹{{ number_format($totalAmount, 2) }}</div>
+            <div class="amount">₹{{ number_format($final_payable ?? 0, 2) }}</div>
             <div class="details">
-                <p><strong>Total Payable:</strong> ₹{{ number_format($totalAmount ?? 0, 2) }}</p>
+                <p><strong>Base Amount:</strong> ₹{{ number_format($base_amount ?? 0, 2) }}</p>
+                @php $lateFee = ($final_payable ?? 0) - ($base_amount ?? 0); @endphp
+                @if($lateFee > 0.01)
+                <p><strong>Late Fee:</strong> ₹{{ number_format($lateFee, 2) }}</p>
+                @endif
+                <p><strong>Final Payable Amount:</strong> ₹{{ number_format($final_payable ?? 0, 2) }}</p>
             </div>
             <button id="rzp-button" class="btn">Pay Now</button>
         </div>
@@ -38,7 +43,7 @@
     <script>
         var options = {
             "key": "{{ $keyId }}",
-            "amount": {{ $totalAmount * 100 }},
+            "amount": {{ (int) round(($final_payable ?? 0) * 100) }},
             "currency": "INR",
             "name": "Gavels LMS",
             "description": "Installment #{{ $installment->installment_no }} - {{ $installment->studentFee->enrollment->course->title ?? 'Installment' }}",

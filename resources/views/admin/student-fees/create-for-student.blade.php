@@ -35,7 +35,7 @@
 <body>
     <div class="header">
         <h1>Assign Fee to Student</h1>
-        <a href="{{ route('admin.students.index') }}" class="btn btn-secondary">Back to Students</a>
+        @include('admin.partials.back-button', ['back' => route('admin.students.index')])
     </div>
 
     <div class="container">
@@ -61,8 +61,8 @@
                         <option value="">Select Course</option>
                         @foreach($courses as $course)
                             @if($course->fee && isset($course->fee->status) && strtolower($course->fee->status) === 'approved')
-                                <option value="{{ $course->id }}" data-fee="{{ $course->fee->total_amount }}" {{ old('course_id') == $course->id ? 'selected' : '' }}>
-                                    {{ $course->title }} - ₹{{ number_format($course->fee->total_amount, 2) }}
+                                <option value="{{ $course->id }}" data-fee="{{ $course->fee->total_fee }}" {{ old('course_id') == $course->id ? 'selected' : '' }}>
+                                    {{ $course->title }} - ₹{{ number_format($course->fee->total_fee, 2) }}
                                 </option>
                             @endif
                         @endforeach

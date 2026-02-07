@@ -12,7 +12,7 @@ class Installment extends Model
     public $timestamps = false;
 
     protected $fillable = [
-        'student_fee_id',
+        'fee_id',
         'installment_no',
         'amount',
         'paid_amount',
@@ -34,7 +34,7 @@ class Installment extends Model
 
     public function studentFee(): BelongsTo
     {
-        return $this->belongsTo(StudentFee::class, 'student_fee_id');
+        return $this->belongsTo(StudentFee::class, 'fee_id', 'id');
     }
 
     public function payments(): HasMany
@@ -45,13 +45,5 @@ class Installment extends Model
     public function isOverdue(): bool
     {
         return $this->status === 'pending' && $this->due_date < now()->toDateString();
-    }
-
-    public function getDaysLate(): int
-    {
-        if (!$this->isOverdue()) {
-            return 0;
-        }
-        return now()->diffInDays($this->due_date);
     }
 }

@@ -20,7 +20,7 @@
 <body>
     <div class="header">
         <h1>Create Lesson - {{ $course->title }}</h1>
-        <a href="{{ route('admin.courses.lessons.index', $course) }}">Back</a>
+        @include('admin.partials.back-button', ['back' => route('admin.courses.lessons.index', $course)])
     </div>
 
     <div class="container">

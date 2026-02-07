@@ -109,7 +109,7 @@
         <div class="header-content">
             <h1>Courses Management</h1>
             <div>
-                <a href="{{ route('admin.dashboard') }}" class="btn btn-secondary">Back to Dashboard</a>
+                @include('admin.partials.back-button')
                 <a href="{{ route('admin.courses.create') }}" class="btn">Create Course</a>
             </div>
         </div>

@@ -21,7 +21,7 @@
 <body>
     <div class="header">
         <h1>Users Management</h1>
-        <a href="{{ route('admin.dashboard') }}" class="btn">Back to Dashboard</a>
+        @include('admin.partials.back-button')
         <a href="{{ route('admin.users.create') }}" class="btn">Create User</a>
     </div>
 

@@ -52,7 +52,7 @@ class StudentFeeController extends Controller
         }
 
         $enrollment = $assignmentService->ensureEnrollment($student, $course);
-        $totalFee = (float) ($courseFee->total_amount ?? 0);
+        $totalFee = (float) ($courseFee->total_fee ?? 0);
         $assignmentService->createStudentFee($enrollment, $totalFee, CourseAssignmentService::STATUS_PENDING);
 
         return back()->with('success', 'Fee assigned successfully.');

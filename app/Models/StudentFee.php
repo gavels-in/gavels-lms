@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -9,12 +10,15 @@ use Illuminate\Database\Eloquent\Relations\HasOneThrough;
 
 class StudentFee extends Model
 {
+    use HasFactory;
+
     protected $table = 'student_fees';
 
+    // 🔴 MUST MATCH DB (NOT NULL columns included)
     protected $fillable = [
+        'enrollment_id',
         'student_id',
         'course_id',
-        'enrollment_id',
         'total_fee',
         'status',
     ];
@@ -28,21 +32,27 @@ class StudentFee extends Model
         return $this->belongsTo(Enrollment::class);
     }
 
+    /**
+     * Course via enrollment
+     */
     public function course(): HasOneThrough
     {
         return $this->hasOneThrough(
             Course::class,
             Enrollment::class,
-            'id',
-            'id',
+            'id',        // FK on enrollments
+            'id',        // FK on courses
             'enrollment_id',
             'course_id'
         );
     }
 
+    /**
+     * Installments created manually later
+     */
     public function installments(): HasMany
     {
-        return $this->hasMany(StudentInstallment::class, 'student_fee_id')
+        return $this->hasMany(StudentInstallment::class, 'fee_id', 'id')
             ->orderBy('installment_no');
     }
 }

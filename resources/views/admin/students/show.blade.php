@@ -24,7 +24,7 @@
 <body>
     <div class="header">
         <h1>Student Details</h1>
-        <a href="{{ route('admin.students.index') }}" class="btn btn-secondary">Back to Students</a>
+        @include('admin.partials.back-button', ['back' => route('admin.students.index')])
     </div>
 
     <div class="container">

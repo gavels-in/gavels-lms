@@ -22,7 +22,7 @@
 <body>
     <div class="header">
         <h1>Students Management</h1>
-        <a href="{{ route('admin.dashboard') }}" class="btn">Back to Dashboard</a>
+        @include('admin.partials.back-button')
         <a href="{{ route('admin.students.create') }}" class="btn">Create Student</a>
     </div>
 
