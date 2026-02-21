@@ -1,136 +1,68 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Courses - Student Dashboard</title>
-    <style>
-        * {
-            margin: 0;
-            padding: 0;
-            box-sizing: border-box;
-        }
-        body {
-            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
-            background: #f5f5f5;
-        }
-        .header {
-            background: white;
-            padding: 20px;
-            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
-            margin-bottom: 30px;
-        }
-        .header-content {
-            max-width: 1200px;
-            margin: 0 auto;
-        }
-        h1 {
-            color: #333;
-            font-size: 24px;
-        }
-        .btn {
-            padding: 10px 20px;
-            background: #4a90e2;
-            color: white;
-            border: none;
-            border-radius: 4px;
-            cursor: pointer;
-            text-decoration: none;
-            display: inline-block;
-            font-size: 14px;
-        }
-        .btn:hover {
-            background: #357abd;
-        }
-        .btn-secondary {
-            background: #6c757d;
-        }
-        .btn-secondary:hover {
-            background: #5a6268;
-        }
-        .container {
-            max-width: 1200px;
-            margin: 0 auto;
-            padding: 0 20px;
-        }
-        .courses-grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
-            gap: 20px;
-        }
-        .course-card {
-            background: white;
-            padding: 20px;
-            border-radius: 8px;
-            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
-        }
-        .course-title {
-            font-size: 20px;
-            color: #333;
-            margin-bottom: 10px;
-        }
-        .course-description {
-            color: #666;
-            font-size: 14px;
-            line-height: 1.5;
-            margin-bottom: 15px;
-            display: -webkit-box;
-            -webkit-line-clamp: 3;
-            -webkit-box-orient: vertical;
-            overflow: hidden;
-        }
-        .course-price {
-            font-size: 18px;
-            font-weight: 600;
-            color: #4a90e2;
-            margin-bottom: 15px;
-        }
-        .course-meta {
-            font-size: 12px;
-            color: #999;
-            margin-bottom: 15px;
-        }
-        .empty-state {
-            text-align: center;
-            padding: 60px 20px;
-            color: #666;
-        }
-    </style>
-</head>
-<body>
-    <div class="header">
-        <div class="header-content">
-            <h1>Available Courses</h1>
-            <a href="{{ route('student.dashboard') }}" class="btn btn-secondary">Back to Dashboard</a>
-        </div>
-    </div>
+@extends('student.layouts.app')
 
-    <div class="container">
+@section('title', 'Courses - Student Dashboard')
+
+@section('styles')
+        .courses-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 1rem; }
+        .course-card { background: #fff; border: 1px solid #e2e8f0; border-radius: var(--radius); padding: 1.25rem; box-shadow: 0 1px 3px rgba(0,0,0,0.08); transition: transform 0.2s, box-shadow 0.2s, border-color 0.2s; }
+        .course-card:hover { transform: translateY(-2px); box-shadow: 0 12px 30px rgba(15,23,42,0.08); border-color: #cbd5e1; }
+        .course-title { font-weight: 700; color: #1e293b; margin-bottom: 0.5rem; }
+        .course-description { color: #64748b; font-size: 0.875rem; line-height: 1.5; margin-bottom: 0.75rem; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+        .course-price { font-weight: 800; color: #334155; margin-bottom: 0.75rem; }
+        .course-meta { font-size: 0.8125rem; color: #64748b; margin-bottom: 0.75rem; }
+
+        .badge { display: inline-flex; align-items: center; padding: 0.22rem 0.55rem; border-radius: 999px; font-size: 0.75rem; font-weight: 700; border: 1px solid transparent; }
+        .badge-enrolled { background: #dcfce7; color: #065f46; border-color: #86efac; }
+
+        .course-actions { display: flex; gap: 0.75rem; align-items: center; flex-wrap: wrap; margin-top: 0.25rem; }
+        .course-btn { display: inline-flex; align-items: center; justify-content: center; padding: 0.55rem 0.9rem; border-radius: 12px; font-weight: 800; font-size: 0.875rem; text-decoration: none; border: 1px solid transparent; transition: transform 0.15s ease, box-shadow 0.15s ease, background 0.15s ease; }
+        .course-btn:focus { outline: none; box-shadow: 0 0 0 3px rgba(59,130,246,0.25); }
+        .course-btn-primary { background: #2563eb; border-color: #1d4ed8; color: #fff; }
+        .course-btn-primary:hover { background: #1d4ed8; transform: translateY(-1px); box-shadow: 0 8px 18px rgba(37,99,235,0.25); }
+@endsection
+
+@section('sidebar_dynamic')
+@endsection
+
+@section('content')
+    <div class="table-card">
+        <div class="card-head">
+            <div>
+                <h3>My Courses</h3>
+                <div class="card-sub">Browse and continue your learning</div>
+            </div>
+        </div>
+
         @if($courses->count() > 0)
             <div class="courses-grid">
                 @foreach($courses as $course)
                     <div class="course-card">
-                        <h3 class="course-title">{{ $course->title }}</h3>
+                        <div class="course-title">{{ $course->title }}</div>
                         <div class="course-price">${{ number_format($course->price, 2) }}</div>
                         <div class="course-description">{{ $course->description }}</div>
                         <div class="course-meta">By {{ $course->admin->name }}</div>
+
                         @php
                             $enrollment = \App\Models\Enrollment::where('user_id', auth()->id())
                                 ->where('course_id', $course->id)
                                 ->first();
                         @endphp
-                        @if($enrollment && $enrollment->status === 'enrolled')
-                            <span style="color: #28a745; font-weight: 500; display: block; margin-bottom: 10px;">✓ Enrolled</span>
-                        @endif
-                        <a href="{{ route('student.courses.show', $course) }}" class="btn">View Details</a>
+                        <div class="course-actions">
+                            @if($enrollment && $enrollment->status === 'enrolled')
+                                <span class="badge badge-enrolled">Enrolled</span>
+                                <a href="{{ route('student.courses.lessons.index', $course) }}" class="course-btn course-btn-primary">Lessons</a>
+                            @else
+                                <form method="POST" action="{{ route('student.courses.enroll', $course) }}" style="display:inline;">
+                                    @csrf
+                                    <button type="submit" class="course-btn course-btn-primary">Enroll Now</button>
+                                </form>
+                            @endif
+                        </div>
                     </div>
                 @endforeach
             </div>
         @else
-            <div class="empty-state">
-                <p>No active courses available at the moment.</p>
-            </div>
+            <div class="empty-state">No active courses available at the moment.</div>
         @endif
     </div>
-</body>
-</html>
+@endsection

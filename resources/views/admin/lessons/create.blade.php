@@ -25,7 +25,7 @@
 
     <div class="container">
         <div class="card">
-            <form method="POST" action="{{ route('admin.courses.lessons.store', $course) }}">
+            <form method="POST" action="{{ route('admin.courses.lessons.store', $course) }}" enctype="multipart/form-data">
                 @csrf
 
                 <div class="form-group">
@@ -45,8 +45,23 @@
 
                 <div class="form-group">
                     <label>Content URL *</label>
-                    <input type="text" name="content_url" value="{{ old('content_url') }}" required>
+                    <input type="text" name="content_url" value="{{ old('content_url') }}">
                     @error('content_url')<div class="error">{{ $message }}</div>@enderror
+                </div>
+
+                <div class="form-group">
+                    <label>PDF File (for PDF type)</label>
+                    <input type="file" name="pdf_file" accept="application/pdf">
+                    @error('pdf_file')<div class="error">{{ $message }}</div>@enderror
+                </div>
+
+                <div class="form-group">
+                    <label>Student Access (PDF)</label>
+                    <select name="allow_download">
+                        <option value="0" {{ old('allow_download') === '0' ? 'selected' : '' }}>View Only (Student सिर्फ पढ़ सकता है)</option>
+                        <option value="1" {{ old('allow_download', '1') === '1' ? 'selected' : '' }}>View + Download (Student पढ़ भी सकता है और download भी)</option>
+                    </select>
+                    @error('allow_download')<div class="error">{{ $message }}</div>@enderror
                 </div>
 
                 <div class="form-group">

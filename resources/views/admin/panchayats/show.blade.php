@@ -1,54 +1,50 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>{{ $panchayat->name }} - Admin Dashboard</title>
-    <style>
-        * { margin: 0; padding: 0; box-sizing: border-box; }
-        body { font-family: sans-serif; background: #f5f5f5; }
-        .header { background: white; padding: 20px; margin-bottom: 20px; }
-        .container { max-width: 1200px; margin: 0 auto; padding: 20px; }
-        .card { background: white; padding: 20px; border-radius: 4px; margin-bottom: 20px; }
-        table { width: 100%; border-collapse: collapse; }
-        th, td { padding: 12px; text-align: left; border-bottom: 1px solid #ddd; }
-        th { background: #f8f9fa; }
-        .btn { padding: 8px 16px; background: #4a90e2; color: white; text-decoration: none; border-radius: 4px; display: inline-block; }
-        select { padding: 8px; border: 1px solid #ddd; border-radius: 4px; }
-    </style>
-</head>
-<body>
-    <div class="header">
-        <h1>{{ $panchayat->name }}</h1>
-        @include('admin.partials.back-button', ['back' => route('admin.panchayats.index')])
-        <a href="{{ route('admin.panchayats.edit', $panchayat) }}" class="btn">Edit</a>
-    </div>
+@extends('admin.layouts.app')
 
-    <div class="container">
-        <div class="card">
-            <p><strong>Created by:</strong> {{ $panchayat->admin->name }}</p>
-            <p><strong>Created:</strong> {{ $panchayat->created_at->format('M d, Y') }}</p>
-            <p><strong>Students:</strong> {{ $panchayat->students->count() }}</p>
+@section('title', $panchayat->name . ' - Panchayat')
+@section('topbar_title', 'Panchayat Details')
+@section('topbar_subtitle', 'Manage students under this panchayat')
+
+@section('content')
+<div style="display:grid; gap:1rem;">
+    <section class="card" style="display:flex; justify-content:space-between; align-items:flex-start; gap:0.75rem; flex-wrap:wrap;">
+        <div>
+            <h1 style="font-size:1.2rem;">{{ $panchayat->name }}</h1>
+            <p style="color:var(--lms-muted); margin-top:0.25rem; font-size:0.86rem;">Created by {{ $panchayat->admin->name ?? '—' }}</p>
         </div>
+        <div style="display:flex; gap:0.5rem; align-items:center;">
+            @include('admin.partials.back-button', ['back' => route('admin.panchayats.index')])
+            <a href="{{ route('admin.panchayats.edit', $panchayat) }}" class="btn btn-primary">Edit</a>
+        </div>
+    </section>
 
-        <div class="card">
-            <h2>Assign Student to Panchayat</h2>
-            <form method="POST" action="" id="assignForm">
-                @csrf
-                <select name="student_id" id="studentSelect" required>
+    <section class="kpi-grid" style="display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:0.75rem;">
+        <article class="card"><div class="label-text">Created On</div><div style="margin-top:0.35rem; font-weight:700;">{{ optional($panchayat->created_at)->format('d M Y') ?? '—' }}</div></article>
+        <article class="card"><div class="label-text">Total Students</div><div style="margin-top:0.35rem; font-weight:700;">{{ $panchayat->students->count() }}</div></article>
+        <article class="card"><div class="label-text">Intro Video</div><div style="margin-top:0.35rem; font-weight:700; font-size:0.88rem;">{{ $panchayat->intro_video_url ? 'Configured' : 'Not Set' }}</div></article>
+    </section>
+
+    <section class="card">
+        <h2 style="font-size:1rem; margin-bottom:0.75rem;">Assign Student to Panchayat</h2>
+        <form method="POST" action="" id="assignForm" style="display:flex; gap:0.6rem; flex-wrap:wrap; align-items:flex-end;">
+            @csrf
+            <div class="form-group" style="min-width:300px; flex:1; margin:0;">
+                <label class="label-text" for="studentSelect">Student</label>
+                <select name="student_id" id="studentSelect" class="form-control" required>
                     <option value="">Select Student</option>
-                    @foreach(\App\Models\User::where('role', 'student')->get() as $student)
+                    @foreach(\App\Models\User::where('role', 'student')->orderBy('name')->get() as $student)
                         <option value="{{ $student->id }}">{{ $student->name }} ({{ $student->email }})</option>
                     @endforeach
                 </select>
-                <input type="hidden" name="panchayat_id" value="{{ $panchayat->id }}">
-                <button type="submit" class="btn">Assign</button>
-            </form>
-        </div>
+            </div>
+            <input type="hidden" name="panchayat_id" value="{{ $panchayat->id }}">
+            <button type="submit" class="btn btn-primary">Assign</button>
+        </form>
+    </section>
 
-        <div class="card">
-            <h2>Students</h2>
-            <table>
+    <section class="table-card">
+        <h2 style="font-size:1rem; margin-bottom:0.75rem;">Assigned Students</h2>
+        <div style="overflow-x:auto;">
+            <table class="table">
                 <thead>
                     <tr>
                         <th>Name</th>
@@ -62,35 +58,44 @@
                             <td>{{ $student->name }}</td>
                             <td>{{ $student->email }}</td>
                             <td>
-                                <form method="POST" action="{{ route('admin.students.assign-panchayat', $student) }}" style="display: inline;">
+                                <form method="POST" action="{{ route('admin.students.assign-panchayat', $student) }}" style="display:inline;">
                                     @csrf
                                     <input type="hidden" name="panchayat_id" value="">
-                                    <button type="submit" onclick="return confirm('Remove from panchayat?')">Remove</button>
+                                    <button type="submit" class="btn btn-sm btn-outline" onclick="return confirm('Remove from panchayat?')">Remove</button>
                                 </form>
                             </td>
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="3">No students assigned.</td>
+                            <td colspan="3" class="text-muted">No students assigned.</td>
                         </tr>
                     @endforelse
                 </tbody>
             </table>
         </div>
-    </div>
+    </section>
+</div>
+@endsection
 
-    <script>
-        document.getElementById('assignForm').addEventListener('submit', function(e) {
+@section('scripts')
+<script>
+    (function () {
+        var assignForm = document.getElementById('assignForm');
+        if (!assignForm) return;
+
+        assignForm.addEventListener('submit', function (e) {
             e.preventDefault();
-            const studentId = document.getElementById('studentSelect').value;
+            var studentSelect = document.getElementById('studentSelect');
+            var studentId = studentSelect ? studentSelect.value : '';
+
             if (!studentId) {
                 alert('Please select a student');
                 return;
             }
-            const form = this;
-            form.action = '{{ route("admin.students.assign-panchayat", ["student" => ":id"]) }}'.replace(':id', studentId);
-            form.submit();
+
+            assignForm.action = '{{ route("admin.students.assign-panchayat", ["student" => ":id"]) }}'.replace(':id', studentId);
+            assignForm.submit();
         });
-    </script>
-</body>
-</html>
+    })();
+</script>
+@endsection

@@ -134,8 +134,8 @@
                 <tbody>
                     @forelse($enrollments as $enrollment)
                         <tr>
-                            <td>{{ $enrollment->user->name }}</td>
-                            <td>{{ $enrollment->course->title }}</td>
+                            <td>{{ $enrollment->user?->name ?? 'N/A' }}</td>
+                            <td>{{ $enrollment->course?->title ?? 'N/A' }}</td>
                             <td>
                                 <span class="status-{{ $enrollment->status }}">
                                     {{ ucfirst($enrollment->status) }}
@@ -143,6 +143,14 @@
                             </td>
                             <td>{{ $enrollment->created_at->format('M d, Y') }}</td>
                             <td>
+                                @php
+                                    $pairKey = (int) ($enrollment->user_id ?? 0) . '-' . (int) ($enrollment->course_id ?? 0);
+                                    $admissionSubmissionId = $submissionIdByPair[$pairKey] ?? null;
+                                @endphp
+                                @if($admissionSubmissionId)
+                                    <a href="{{ route('admin.admission-submissions.show', $admissionSubmissionId) }}" class="btn btn-secondary btn-sm">View Admission</a>
+                                @endif
+
                                 <form method="POST" action="{{ route('admin.enrollments.toggle', $enrollment) }}" style="display: inline;">
                                     @csrf
                                     @if($enrollment->status === 'enrolled')
@@ -150,6 +158,12 @@
                                     @else
                                         <button type="submit" class="btn btn-success btn-sm">Unblock</button>
                                     @endif
+                                </form>
+
+                                <form method="POST" action="{{ route('admin.enrollments.destroy', $enrollment) }}" style="display: inline;" onsubmit="return confirm('Warning 1/3: This will permanently delete this enrollment. Continue?') && confirm('Warning 2/3: This can remove related fee/installment records (if unpaid). Continue?') && confirm('Warning 3/3: Last confirmation. Delete now?');">
+                                    @csrf
+                                    @method('DELETE')
+                                    <button type="submit" class="btn btn-danger btn-sm">Delete</button>
                                 </form>
                             </td>
                         </tr>

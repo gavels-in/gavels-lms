@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\AuditLog;
 use App\Models\Course;
 use App\Models\Fee;
 use App\Models\Installment;
@@ -38,7 +39,7 @@ class FeeController extends Controller
 
         $fee = Fee::updateOrCreate(
             ['course_id' => $course->id],
-            ['total_fee' => $validated['total_fee']]
+            ['total_amount' => $validated['total_fee']]
         );
 
         return redirect()->route('admin.courses.fees.index', $course)
@@ -95,9 +96,15 @@ class FeeController extends Controller
                 ->with('error', 'No fee record to approve.');
         }
 
+        $oldValue = $fee->only(['id', 'status']);
+
         if (\Illuminate\Support\Facades\Schema::hasColumn($fee->getTable(), 'status')) {
             $fee->forceFill(['status' => 'approved'])->save();
         }
+
+        $fee->refresh();
+        $newValue = $fee->only(['id', 'status']);
+        AuditLog::logAction('fee_approval', 'Fee', (int) $fee->id, $oldValue, $newValue);
 
         return redirect()->route('admin.courses.fees.index', $course)
             ->with('success', 'Fee approved.');
@@ -115,9 +122,15 @@ class FeeController extends Controller
                 ->with('error', 'No fee record to reject.');
         }
 
+        $oldValue = $fee->only(['id', 'status']);
+
         if (\Illuminate\Support\Facades\Schema::hasColumn($fee->getTable(), 'status')) {
             $fee->forceFill(['status' => 'rejected'])->save();
         }
+
+        $fee->refresh();
+        $newValue = $fee->only(['id', 'status']);
+        AuditLog::logAction('fee_rejection', 'Fee', (int) $fee->id, $oldValue, $newValue);
 
         return redirect()->route('admin.courses.fees.index', $course)
             ->with('success', 'Fee rejected.');

@@ -1,43 +1,41 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Edit Panchayat - Admin Dashboard</title>
-    <style>
-        * { margin: 0; padding: 0; box-sizing: border-box; }
-        body { font-family: sans-serif; background: #f5f5f5; }
-        .header { background: white; padding: 20px; margin-bottom: 20px; }
-        .container { max-width: 800px; margin: 0 auto; padding: 20px; }
-        .card { background: white; padding: 20px; border-radius: 4px; }
-        .form-group { margin-bottom: 15px; }
-        label { display: block; margin-bottom: 5px; }
-        input { width: 100%; padding: 8px; border: 1px solid #ddd; border-radius: 4px; }
-        .btn { padding: 10px 20px; background: #4a90e2; color: white; border: none; border-radius: 4px; cursor: pointer; }
-        .error { color: #dc3545; font-size: 12px; }
-    </style>
-</head>
-<body>
-    <div class="header">
-        <h1>Edit Panchayat</h1>
-        @include('admin.partials.back-button', ['back' => route('admin.panchayats.index')])
-    </div>
+@extends('admin.layouts.app')
 
-    <div class="container">
-        <div class="card">
-            <form method="POST" action="{{ route('admin.panchayats.update', $panchayat) }}">
-                @csrf
-                @method('PUT')
+@section('title', 'Edit Panchayat')
+@section('topbar_title', 'Edit Panchayat')
+@section('topbar_subtitle', 'Update panchayat details')
 
-                <div class="form-group">
-                    <label>Name *</label>
-                    <input type="text" name="name" value="{{ old('name', $panchayat->name) }}" required>
-                    @error('name')<div class="error">{{ $message }}</div>@enderror
-                </div>
-
-                <button type="submit" class="btn">Update</button>
-            </form>
+@section('content')
+<div style="max-width:760px; margin:0 auto; display:grid; gap:1rem;">
+    <section class="card" style="display:flex; justify-content:space-between; align-items:flex-start; gap:0.75rem; flex-wrap:wrap;">
+        <div>
+            <h1 style="font-size:1.2rem;">Edit Panchayat</h1>
+            <p style="color:var(--lms-muted); margin-top:0.25rem; font-size:0.86rem;">{{ $panchayat->name }}</p>
         </div>
-    </div>
-</body>
-</html>
+        @include('admin.partials.back-button', ['back' => route('admin.panchayats.index')])
+    </section>
+
+    <section class="card">
+        <form method="POST" action="{{ route('admin.panchayats.update', $panchayat) }}" style="display:grid; gap:0.95rem;">
+            @csrf
+            @method('PUT')
+
+            <div class="form-group">
+                <label class="label-text" for="name">Name *</label>
+                <input id="name" type="text" class="form-control" name="name" value="{{ old('name', $panchayat->name) }}" required>
+                @error('name')<div style="color:#dc2626; font-size:0.78rem; margin-top:0.25rem;">{{ $message }}</div>@enderror
+            </div>
+
+            <div class="form-group">
+                <label class="label-text" for="intro_video_url">Intro Video URL</label>
+                <input id="intro_video_url" type="url" class="form-control" name="intro_video_url" value="{{ old('intro_video_url', $panchayat->intro_video_url) }}" placeholder="https://...">
+                @error('intro_video_url')<div style="color:#dc2626; font-size:0.78rem; margin-top:0.25rem;">{{ $message }}</div>@enderror
+            </div>
+
+            <div style="display:flex; gap:0.5rem; justify-content:flex-end;">
+                <a href="{{ route('admin.panchayats.index') }}" class="btn btn-outline">Cancel</a>
+                <button type="submit" class="btn btn-primary">Update Panchayat</button>
+            </div>
+        </form>
+    </section>
+</div>
+@endsection

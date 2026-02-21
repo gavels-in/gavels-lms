@@ -14,6 +14,9 @@ class Lesson extends Model
         'title',
         'type',
         'content_url',
+        'allow_download',
+        'youtube_url',
+        'video_duration_seconds',
         'order',
         'is_free',
     ];
@@ -22,7 +25,9 @@ class Lesson extends Model
     {
         return [
             'is_free' => 'boolean',
+            'allow_download' => 'boolean',
             'order' => 'integer',
+            'video_duration_seconds' => 'integer',
             'created_at' => 'datetime',
         ];
     }

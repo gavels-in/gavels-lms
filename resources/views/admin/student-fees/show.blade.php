@@ -42,6 +42,10 @@
             @endif
 
             <h2>Student Fee Information</h2>
+            @php
+                $additionalFeeTotal = (float) ($studentFee->additionalFees->sum('amount') ?? 0);
+                $finalPayableTotal = (float) ($studentFee->total_fee ?? 0) + $additionalFeeTotal;
+            @endphp
             <div class="info-row">
                 <span class="info-label">Student:</span>
                 <span>{{ $studentFee->enrollment?->user?->name ?? '-' }}</span>
@@ -51,8 +55,16 @@
                 <span>{{ $studentFee->enrollment?->course?->title ?? '-' }}</span>
             </div>
             <div class="info-row">
-                <span class="info-label">Total Fee:</span>
-                <span>₹{{ number_format($studentFee->total_fee, 2) }}</span>
+                <span class="info-label">Base Fee:</span>
+                <span>₹{{ number_format((float) ($studentFee->total_fee ?? 0), 2) }}</span>
+            </div>
+            <div class="info-row">
+                <span class="info-label">Additional Fees:</span>
+                <span>₹{{ number_format($additionalFeeTotal, 2) }}</span>
+            </div>
+            <div class="info-row">
+                <span class="info-label">Final Payable:</span>
+                <span>₹{{ number_format($finalPayableTotal, 2) }}</span>
             </div>
             <div class="info-row">
                 <span class="info-label">Paid Amount:</span>
@@ -60,7 +72,21 @@
             </div>
             @php
                 $paidTotal = $studentFee->installments->where('status', 'paid')->sum(function($i) { return $i->paid_amount ?? 0; });
-                $dueAmount = max(0, (float)$studentFee->total_fee - (float)$paidTotal);
+                $dueAmount = max(0, (float)$finalPayableTotal - (float)$paidTotal);
+                $totalFee = (float) $finalPayableTotal;
+                $installmentCount = (int) ($studentFee->installments?->count() ?? 0);
+                $derivedStatus = strtolower((string) ($studentFee->status ?? ''));
+                if ($installmentCount <= 0 && $paidTotal <= 0.00001) {
+                    $derivedStatus = 'pending';
+                } elseif ($totalFee <= 0.00001 && $paidTotal <= 0.00001) {
+                    $derivedStatus = 'pending';
+                } elseif ($totalFee > 0.00001 && $paidTotal >= $totalFee - 0.01) {
+                    $derivedStatus = 'completed';
+                } elseif ($paidTotal > 0.00001) {
+                    $derivedStatus = 'active';
+                } elseif ($derivedStatus === '') {
+                    $derivedStatus = 'pending';
+                }
             @endphp
             <div class="info-row">
                 <span class="info-label">Due Amount:</span>
@@ -68,7 +94,7 @@
             </div>
             <div class="info-row">
                 <span class="info-label">Status:</span>
-                <span>{{ ucfirst($studentFee->status) }}</span>
+                <span>{{ ucfirst($derivedStatus !== '' ? $derivedStatus : '-') }}</span>
             </div>
         </div>
 

@@ -13,6 +13,7 @@
         .form-group { margin-bottom: 15px; }
         label { display: block; margin-bottom: 5px; }
         input { width: 100%; padding: 8px; border: 1px solid #ddd; border-radius: 4px; }
+        select { width: 100%; padding: 8px; border: 1px solid #ddd; border-radius: 4px; }
         .btn { padding: 10px 20px; background: #4a90e2; color: white; border: none; border-radius: 4px; cursor: pointer; text-decoration: none; display: inline-block; }
         .error { color: #dc3545; font-size: 12px; }
     </style>
@@ -50,6 +51,30 @@
                 <div class="form-group">
                     <label>Confirm Password</label>
                     <input type="password" name="password_confirmation">
+                </div>
+
+                <div class="form-group">
+                    <label>Panchayat</label>
+                    <select name="panchayat_id">
+                        <option value="">-- Select Panchayat --</option>
+                        @foreach(($panchayats ?? []) as $p)
+                            <option value="{{ $p->id }}" {{ (string) old('panchayat_id', $student->panchayat_id) === (string) $p->id ? 'selected' : '' }}>{{ $p->name }}</option>
+                        @endforeach
+                    </select>
+                    @error('panchayat_id')<div class="error">{{ $message }}</div>@enderror
+                </div>
+
+                <div class="form-group">
+                    <label>Admission Session</label>
+                    <select name="admission_session_id">
+                        <option value="">-- Select Admission Session --</option>
+                        @foreach(($admissionSessions ?? []) as $session)
+                            <option value="{{ $session->id }}" {{ (string) old('admission_session_id', $student->admission_session_id) === (string) $session->id ? 'selected' : '' }}>
+                                {{ $session->session_name }}{{ $session->is_active ? '' : ' (Inactive)' }}
+                            </option>
+                        @endforeach
+                    </select>
+                    @error('admission_session_id')<div class="error">{{ $message }}</div>@enderror
                 </div>
 
                 <button type="submit" class="btn">Update Student</button>

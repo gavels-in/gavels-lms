@@ -4,71 +4,115 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Admin Fees</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif; background: #f5f5f5; }
+        .header { background: white; padding: 20px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); margin-bottom: 30px; }
+        .header-content { max-width: 1200px; margin: 0 auto; display:flex; align-items:center; justify-content:space-between; gap:16px; flex-wrap:wrap; }
+        h1 { color: #333; font-size: 22px; }
+        .container { max-width: 1200px; margin: 0 auto; padding: 0 20px; }
+        .card { background: white; padding: 24px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }
+        .row { display:flex; gap: 12px; align-items:center; flex-wrap:wrap; }
+        .btn { padding: 10px 16px; background: #4a90e2; color: white; border: none; border-radius: 4px; cursor: pointer; text-decoration: none; display: inline-block; font-size: 14px; }
+        .btn:hover { background: #357abd; }
+        .btn-secondary { background: #6c757d; }
+        .btn-secondary:hover { background: #5a6268; }
+        .btn-danger { background: #dc3545; }
+        .btn-danger:hover { background: #c82333; }
+        .table { width: 100%; border-collapse: collapse; margin-top: 16px; }
+        .table th, .table td { padding: 12px; text-align: left; border-bottom: 1px solid #ddd; }
+        .table th { background: #f8f9fa; font-weight: 600; color: #333; }
+        input[type="number"] { padding:10px; border:1px solid #ddd; border-radius:4px; width: 220px; }
+        .muted { color:#666; font-size:13px; }
+        .alert { padding: 12px; margin-bottom: 16px; border-radius: 4px; background: #d4edda; color: #155724; border: 1px solid #c3e6cb; }
+    </style>
 </head>
 <body>
-    <h1>Fees Management</h1>
+<div class="header">
+    <div class="header-content">
+        <div>
+            <h1>Fees - {{ $course->title }}</h1>
+            <div class="muted" style="margin-top:6px;">Set course fee template</div>
+        </div>
+        <div class="row">
+            @include('admin.partials.back-button', ['back' => route('admin.courses.index')])
+        </div>
+    </div>
+</div>
 
-    <p>
-        @include('admin.partials.back-button', ['back' => route('admin.courses.index')])
-        <a href="{{ route('admin.courses.late-fee-rules.index', ['course_id' => $course->id]) }}" style="margin-left: 10px;">Late Fee Rules</a>
-    </p>
+<div class="container">
+    <div class="card">
+        @if(session('success'))
+            <div class="alert">{{ session('success') }}</div>
+        @endif
 
-    <table border="1" cellpadding="8" cellspacing="0">
-        <thead>
-            <tr>
-                <th>ID</th>
-                <th>Course</th>
-                <th>Amount</th>
-                <th>Status</th>
-                <th>Actions</th>
-            </tr>
-        </thead>
-        <tbody>
-            @if($fee)
+        <div class="row" style="justify-content:space-between;">
+            <div>
+                <div style="font-weight:700; color:#111;">Course Fee</div>
+                <div class="muted" style="margin-top:4px;">Amount students will be charged for this course</div>
+            </div>
+        </div>
+
+        <form method="POST" action="{{ route('admin.courses.fees.store', $course) }}" class="row" style="margin-top:14px;">
+            @csrf
+            <input type="number" name="total_fee" step="0.01" min="0" value="{{ old('total_fee', $fee?->total_fee ?? '') }}" required>
+            <button type="submit" class="btn">{{ $fee ? 'Update Fee' : 'Create Fee' }}</button>
+        </form>
+
+        <table class="table">
+            <thead>
                 <tr>
-                    <td>{{ $fee->id }}</td>
-                    <td>{{ $course->title }}</td>
-                    <td>{{ $fee->total_fee ?? '-' }}</td>
-                    <td>{{ isset($fee->status) ? ucfirst($fee->status) : 'Pending' }}</td>
-                    <td>
-                        @if(!isset($fee->status) || strtolower($fee->status) === 'pending')
-                            <form method="POST" action="{{ route('admin.courses.fees.approve', $course) }}" style="display: inline;">
-                                @csrf
-                                <button type="submit">Approve</button>
-                            </form>
-                        @elseif(isset($fee->status) && strtolower($fee->status) === 'approved')
-                            <form method="POST" action="{{ route('admin.courses.fees.reject', $course) }}" style="display: inline;">
-                                @csrf
-                                <button type="submit">Reject</button>
-                            </form>
-                        @elseif(isset($fee->status) && strtolower($fee->status) === 'rejected')
-                            <form method="POST" action="{{ route('admin.courses.fees.approve', $course) }}" style="display: inline;">
-                                @csrf
-                                <button type="submit">Approve</button>
-                            </form>
-                        @endif
-                    </td>
+                    <th>ID</th>
+                    <th>Course</th>
+                    <th>Amount</th>
                 </tr>
-            @else
-                <tr>
-                    <td colspan="5">No fee set for this course.</td>
-                </tr>
-                <tr>
-                    <td colspan="5">
-                        <form method="POST" action="{{ route('admin.courses.fees.store', $course) }}">
-                            @csrf
-                            <label>Total Fee: <input type="number" name="total_fee" step="0.01" min="0" required></label>
-                            <button type="submit">Create Fee</button>
-                        </form>
-                    </td>
-                </tr>
-            @endif
-        </tbody>
-    </table>
+            </thead>
+            <tbody>
+                @if($fee)
+                    <tr>
+                        <td>{{ $fee->id }}</td>
+                        <td>{{ $course->title }}</td>
+                        <td>{{ $fee->total_fee ?? '-' }}</td>
+                    </tr>
+                @else
+                    <tr>
+                        <td colspan="3" style="text-align:center; padding: 24px; color:#666;">No fee set for this course.</td>
+                    </tr>
+                @endif
+            </tbody>
+        </table>
+
+        <div style="margin-top:22px;">
+            <div style="font-weight:700; color:#111;">Other Approved Courses</div>
+            <div class="muted" style="margin-top:4px;">Quick links to manage fee for other approved courses</div>
+
+            <table class="table">
+                <thead>
+                    <tr>
+                        <th>Course</th>
+                        <th>Fee Amount</th>
+                        <th>Action</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @forelse(($otherApprovedCourses ?? collect()) as $c)
+                        <tr>
+                            <td>{{ $c->title }}</td>
+                            <td>{{ $c->fee ? ($c->fee->total_fee ?? '-') : '-' }}</td>
+                            <td><a class="btn btn-secondary link-btn" href="{{ route('admin.courses.fees.index', $c) }}">Open</a></td>
+                        </tr>
+                    @empty
+                        <tr>
+                            <td colspan="3" style="text-align:center; padding: 18px; color:#666;">No other courses found.</td>
+                        </tr>
+                    @endforelse
+                </tbody>
+            </table>
+        </div>
 
     @if($fee && $installments->count() > 0)
         <h2>Installments</h2>
-        <table border="1" cellpadding="8" cellspacing="0">
+        <table class="table">
             <thead>
                 <tr>
                     <th>Installment No</th>
@@ -107,5 +151,6 @@
     @elseif($fee)
         <p>No installments found for this fee.</p>
     @endif
+</div>
 </body>
 </html>

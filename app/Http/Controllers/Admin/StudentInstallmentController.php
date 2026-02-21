@@ -3,24 +3,60 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\AdditionalFee;
+use App\Models\AuditLog;
+use App\Models\Course;
+use App\Models\Payment;
 use App\Models\StudentFee;
 use App\Models\StudentInstallment;
+use App\Services\CourseAssignmentService;
 use App\Services\CourseLateFeeRuleProvider;
 use App\Services\LateFeeCalculatorService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
 
 class StudentInstallmentController extends Controller
 {
-    public function index(Request $request, LateFeeCalculatorService $lateFeeCalculator)
+    private function recomputeStudentFeeStatus(StudentFee $studentFee): void
     {
-        $studentFee = StudentFee::with('enrollment')->findOrFail($request->route('studentFee'));
+        $studentFee->loadMissing('installments', 'additionalFees');
+
+        $paidTotal = (float) $studentFee->installments
+            ->where('status', 'paid')
+            ->sum(function ($i) {
+                return (float) ($i->paid_amount ?? $i->amount ?? 0);
+            });
+
+        $totalFee = $studentFee->payableTotal($studentFee->additionalFees);
+        $installmentCount = (int) ($studentFee->installments?->count() ?? 0);
+
+        if ($installmentCount <= 0 && $paidTotal <= 0.00001) {
+            $newStatus = 'pending';
+        } elseif ($totalFee <= 0.00001 && $paidTotal <= 0.00001) {
+            $newStatus = 'pending';
+        } elseif ($totalFee > 0.00001 && $paidTotal >= $totalFee - 0.01) {
+            $newStatus = 'completed';
+        } elseif ($paidTotal > 0.00001) {
+            $newStatus = 'active';
+        } else {
+            $newStatus = 'pending';
+        }
+
+        if (($studentFee->status ?? null) !== $newStatus) {
+            $studentFee->update(['status' => $newStatus]);
+        }
+    }
+
+    public function index(Request $request, LateFeeCalculatorService $lateFeeCalculator, CourseAssignmentService $assignmentService)
+    {
+        $studentFee = StudentFee::with('enrollment.user', 'additionalFees')->findOrFail($request->route('studentFee'));
+        $assignmentService->syncAdmissionLateFeeLedger($studentFee);
+        $studentFee->load('additionalFees');
         $courseId = (int) ($studentFee->enrollment?->course_id ?? 0) ?: null;
 
-        $installments = StudentInstallment::where('fee_id', $studentFee->id)
+        $installments = StudentInstallment::where('student_fee_id', $studentFee->id)
             ->orderBy('installment_no')
             ->get();
 
@@ -43,6 +79,15 @@ class StudentInstallmentController extends Controller
 
         $allocatedFee = (float) $installments->sum('amount');
 
+        $firstInstallment = $installments->firstWhere('installment_no', 1);
+        $baseFirstInstallment = $firstInstallment
+            ? (float) ($firstInstallment->base_amount ?? $firstInstallment->amount ?? 0)
+            : 0.0;
+        $lateAdmissionFeeApplied = (float) ($studentFee->additionalFees
+            ->whereIn('fee_type', ['admission_late_fee', 'late_admission'])
+            ->sum('amount') ?? 0);
+        $finalFirstInstallment = $baseFirstInstallment + $lateAdmissionFeeApplied;
+
         $lateFeeBreakdown = ($plan === 'B' && $courseId !== null)
             ? $this->getPlanBLateFeeBreakdownForView($installments, $courseId)
             : null;
@@ -51,6 +96,9 @@ class StudentInstallmentController extends Controller
             'studentFee'       => $studentFee,
             'installments'     => $installments,
             'allocatedFee'     => $allocatedFee,
+            'baseFirstInstallment' => $baseFirstInstallment,
+            'lateAdmissionFeeApplied' => $lateAdmissionFeeApplied,
+            'finalFirstInstallment' => $finalFirstInstallment,
             'lateFeePlan'      => $plan,
             'lateFeeBreakdown' => $lateFeeBreakdown,
         ]);
@@ -149,22 +197,36 @@ class StudentInstallmentController extends Controller
 
     public function store(Request $request, StudentFee $studentFee)
     {
+        $studentFee->loadMissing('enrollment.user', 'additionalFees');
+
         $data = $request->validate([
             'amount'   => 'required|numeric|min:1',
             'due_date' => 'required|date',
         ]);
 
-        $allocated = (float) StudentInstallment::where('fee_id', $studentFee->id)->sum('amount');
-        $totalFee = (float) $studentFee->total_fee;
-        $newTotal = $allocated + (float) $data['amount'];
+        $nextInstallmentNo = ((int) StudentInstallment::where('student_fee_id', $studentFee->id)->max('installment_no')) + 1;
+        $baseAmount = max(0, (float) ($data['amount'] ?? 0));
+        $finalAmount = $baseAmount;
+
+        $allocated = (float) StudentInstallment::where('student_fee_id', $studentFee->id)->sum('amount');
+        $totalFee = (float) $studentFee->payableTotal($studentFee->additionalFees);
+        $newTotal = $allocated + $finalAmount;
         if ($newTotal > $totalFee) {
-            return back()->with('error', 'Installment total cannot exceed course total fee.');
+            return back()->with('error', 'Installment total cannot exceed final payable fee.');
+        }
+
+        $adminId = (int) ($studentFee->admin_id ?? 0);
+        if ($adminId <= 0 && auth()->check() && auth()->user()->isAdmin()) {
+            $adminId = (int) auth()->id();
         }
 
         StudentInstallment::create([
-            'fee_id'         => $studentFee->id,
-            'installment_no' => StudentInstallment::where('fee_id', $studentFee->id)->max('installment_no') + 1,
-            'amount'         => $data['amount'],
+            'institute_id'   => (int) ($studentFee->institute_id ?? (auth()->user()->institute_id ?? 0)) ?: null,
+            'admin_id'       => $adminId > 0 ? $adminId : null,
+            'student_fee_id' => $studentFee->id,
+            'installment_no' => $nextInstallmentNo,
+            'amount'         => $finalAmount,
+            'base_amount'    => $baseAmount,
             'due_date'       => $data['due_date'],
             'status'         => 'pending',
         ]);
@@ -174,6 +236,8 @@ class StudentInstallmentController extends Controller
 
     public function markPaid(Request $request, StudentInstallment $studentInstallment, LateFeeCalculatorService $lateFeeCalculator)
     {
+        $oldValue = $studentInstallment->only(['id', 'status', 'paid_amount', 'paid_at']);
+
         if ($studentInstallment->status === 'paid') {
             return back()->with('error', 'Already paid');
         }
@@ -184,7 +248,7 @@ class StudentInstallmentController extends Controller
             'paid_amount' => ['required', 'numeric', 'min:1'],
         ]);
 
-        $earliestPending = StudentInstallment::where('fee_id', $studentInstallment->fee_id)
+        $earliestPending = StudentInstallment::where('student_fee_id', $studentInstallment->student_fee_id)
             ->where('status', 'pending')
             ->orderBy('installment_no', 'asc')
             ->first();
@@ -193,10 +257,14 @@ class StudentInstallmentController extends Controller
         }
 
         // Recalculate expected payable at payment time (base + late fee). Must match submitted amount.
-        $installments = StudentInstallment::where('fee_id', $studentInstallment->fee_id)->orderBy('installment_no')->get();
+        $installments = StudentInstallment::where('student_fee_id', $studentInstallment->student_fee_id)->orderBy('installment_no')->get();
         $studentFee = $studentInstallment->studentFee;
         $courseId = (int) ($studentFee->enrollment?->course_id ?? 0) ?: null;
-        $expectedPayable = $lateFeeCalculator->getPayable($studentInstallment, $installments, null, $courseId);
+        $additionalPending = (float) AdditionalFee::query()
+            ->where('student_fee_id', (int) $studentFee->id)
+            ->where('status', 'pending')
+            ->sum('amount');
+        $expectedPayable = $lateFeeCalculator->getPayable($studentInstallment, $installments, null, $courseId) + $additionalPending;
         $submitted = round((float) $validated['paid_amount'], 2);
         $expected = round($expectedPayable, 2);
         if (abs($submitted - $expected) > 0.01) {
@@ -213,20 +281,64 @@ class StudentInstallmentController extends Controller
             'paid_amount' => $submitted,
         ]);
 
+        if ($additionalPending > 0) {
+            AdditionalFee::query()
+                ->where('student_fee_id', (int) $studentFee->id)
+                ->where('status', 'pending')
+                ->update([
+                    'status' => 'paid',
+                    'updated_at' => now(),
+                ]);
+        }
+
+        if ($studentInstallment->studentFee) {
+            $this->recomputeStudentFeeStatus($studentInstallment->studentFee);
+        }
+
+        $studentInstallment->refresh();
+        $newValue = $studentInstallment->only(['id', 'status', 'paid_amount', 'paid_at']);
+        AuditLog::logAction('manual_payment_mark', 'StudentInstallment', (int) $studentInstallment->id, $oldValue, $newValue);
+
         return back()->with('success', 'Installment marked as paid');
     }
 
     public function markUnpaid(StudentInstallment $studentInstallment)
     {
+        $oldValue = $studentInstallment->only(['id', 'status', 'paid_amount', 'paid_at']);
+
         if ($studentInstallment->status !== 'paid') {
             return back()->with('error', 'Only paid installments can be marked unpaid');
         }
 
-        // Admin unpaid → student re-payment allowed
-        $studentInstallment->update([
-            'status'  => 'pending',
-            'paid_at' => null,
-        ]);
+        DB::transaction(function () use ($studentInstallment) {
+            // Remove ledger records so nothing can re-sync the installment to paid on refresh
+            Payment::where('installment_id', (int) $studentInstallment->id)->delete();
+
+            // Admin unpaid → student re-payment allowed
+            $studentInstallment->update([
+                'status'  => 'pending',
+                'paid_at' => null,
+                'paid_amount' => null,
+            ]);
+
+            AdditionalFee::query()
+                ->where('student_fee_id', (int) $studentInstallment->student_fee_id)
+                ->where('status', 'paid')
+                ->whereIn('fee_type', ['admission_late_fee', 'late_admission'])
+                ->update([
+                    'status' => 'pending',
+                    'updated_at' => now(),
+                ]);
+        });
+
+        $studentInstallment->loadMissing('studentFee');
+        if ($studentInstallment->studentFee) {
+            $this->recomputeStudentFeeStatus($studentInstallment->studentFee);
+        }
+
+        $studentInstallment->refresh();
+        $newValue = $studentInstallment->only(['id', 'status', 'paid_amount', 'paid_at']);
+        AuditLog::logAction('manual_payment_unmark', 'StudentInstallment', (int) $studentInstallment->id, $oldValue, $newValue);
 
         return back()->with('success', 'Installment marked as unpaid');
     }
@@ -251,18 +363,20 @@ class StudentInstallmentController extends Controller
             return back()->with('error', 'Paid installments cannot be edited.');
         }
 
+        $studentInstallment->loadMissing('studentFee.additionalFees');
+
         $data = $request->validate([
             'amount'   => 'required|numeric|min:1',
             'due_date' => 'required|date',
         ]);
 
-        $allocatedOthers = (float) StudentInstallment::where('fee_id', $studentInstallment->fee_id)
+        $allocatedOthers = (float) StudentInstallment::where('student_fee_id', $studentInstallment->student_fee_id)
             ->where('id', '!=', $studentInstallment->id)
             ->sum('amount');
-        $totalFee = (float) $studentInstallment->studentFee->total_fee;
+        $totalFee = (float) $studentInstallment->studentFee->payableTotal($studentInstallment->studentFee->additionalFees);
         $newTotal = $allocatedOthers + (float) $data['amount'];
         if ($newTotal > $totalFee) {
-            return back()->with('error', 'Installment total cannot exceed course total fee.')->withInput();
+            return back()->with('error', 'Installment total cannot exceed final payable fee.')->withInput();
         }
 
         $studentInstallment->update([

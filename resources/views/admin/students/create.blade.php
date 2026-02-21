@@ -51,6 +51,30 @@
                     <input type="password" name="password_confirmation" required>
                 </div>
 
+                <div class="form-group">
+                    <label>Panchayat</label>
+                    <select name="panchayat_id" style="width: 100%; padding: 8px; border: 1px solid #ddd; border-radius: 4px;">
+                        <option value="">-- Select Panchayat --</option>
+                        @foreach(($panchayats ?? []) as $p)
+                            <option value="{{ $p->id }}" {{ (string) old('panchayat_id') === (string) $p->id ? 'selected' : '' }}>{{ $p->name }}</option>
+                        @endforeach
+                    </select>
+                    @error('panchayat_id')<div class="error">{{ $message }}</div>@enderror
+                </div>
+
+                <div class="form-group">
+                    <label>Admission Session</label>
+                    <select name="admission_session_id" style="width: 100%; padding: 8px; border: 1px solid #ddd; border-radius: 4px;">
+                        <option value="">-- Select Admission Session --</option>
+                        @foreach(($admissionSessions ?? []) as $session)
+                            <option value="{{ $session->id }}" {{ (string) old('admission_session_id') === (string) $session->id ? 'selected' : '' }}>
+                                {{ $session->session_name }}{{ $session->is_active ? '' : ' (Inactive)' }}
+                            </option>
+                        @endforeach
+                    </select>
+                    @error('admission_session_id')<div class="error">{{ $message }}</div>@enderror
+                </div>
+
                 <button type="submit" class="btn">Create Student</button>
             </form>
         </div>

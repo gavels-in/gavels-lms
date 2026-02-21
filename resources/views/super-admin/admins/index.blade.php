@@ -1,42 +1,29 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Manage Admins - Super Admin Dashboard</title>
-    <style>
-        * { margin: 0; padding: 0; box-sizing: border-box; }
-        body { font-family: sans-serif; background: #f5f5f5; }
-        .header { background: white; padding: 20px; margin-bottom: 20px; }
-        .container { max-width: 1200px; margin: 0 auto; padding: 20px; }
-        .card { background: white; padding: 20px; border-radius: 4px; }
-        table { width: 100%; border-collapse: collapse; }
-        th, td { padding: 12px; text-align: left; border-bottom: 1px solid #ddd; }
-        th { background: #f8f9fa; }
-        .btn { padding: 8px 16px; background: #4a90e2; color: white; text-decoration: none; border-radius: 4px; display: inline-block; margin-right: 8px; }
-        .btn-danger { background: #dc3545; border: none; cursor: pointer; }
-        .btn-danger:hover { background: #c82333; }
-        .alert { padding: 12px; margin-bottom: 20px; background: #d4edda; color: #155724; border-radius: 4px; }
-    </style>
-</head>
-<body>
-    <div class="header">
-        <h1>Manage Admins</h1>
-        <a href="{{ route('super-admin.dashboard') }}" class="btn">Back to Dashboard</a>
-        <a href="{{ route('super-admin.admins.create') }}" class="btn">Create Admin</a>
-    </div>
+@extends('super-admin.layouts.app')
 
-    <div class="container">
-        <div class="card">
+@section('title', 'Manage Admins - Super Admin')
+@section('topbar_title', 'Manage Admins')
+@section('topbar_subtitle', 'Create and manage institute admins')
+
+@section('content')
+    <div class="card" style="display:grid; gap:1rem;">
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:0.75rem; flex-wrap:wrap;">
+            <h1 style="font-size:1.25rem;">Manage Admins</h1>
+            <div style="display:flex; gap:0.6rem; flex-wrap:wrap;">
+                <a href="{{ route('super-admin.dashboard') }}" class="btn btn-outline">Back to Dashboard</a>
+                <a href="{{ route('super-admin.admins.create') }}" class="btn btn-primary">Create Admin</a>
+            </div>
+        </div>
+
             @if(session('success'))
                 <div class="alert">{{ session('success') }}</div>
             @endif
 
-            <table>
+            <table class="table">
                 <thead>
                     <tr>
                         <th>Name</th>
                         <th>Email</th>
+                        <th>Login URL</th>
                         <th>Actions</th>
                     </tr>
                 </thead>
@@ -46,22 +33,75 @@
                             <td>{{ $admin->name }}</td>
                             <td>{{ $admin->email }}</td>
                             <td>
-                                <a href="{{ route('super-admin.admins.edit', $admin) }}" class="btn">Edit</a>
+                                @php
+                                    $adminSlug = $slugs[$admin->id]->slug ?? null;
+                                    $loginUrl = $adminSlug ? url('/' . $adminSlug . '/login') : null;
+                                @endphp
+                                @if($loginUrl)
+                                    <div class="copy-row">
+                                        <input class="form-control" style="min-width: 260px; font-size: 13px;" type="text" readonly value="{{ $loginUrl }}" data-login-url>
+                                        <button type="button" class="btn btn-sm btn-outline" data-copy-btn>Copy</button>
+                                    </div>
+                                @else
+                                    -
+                                @endif
+                            </td>
+                            <td>
+                                <a href="{{ route('super-admin.admins.edit', $admin) }}" class="btn btn-sm btn-outline">Edit</a>
                                 <form method="POST" action="{{ route('super-admin.admins.destroy', $admin) }}" style="display: inline;">
                                     @csrf
                                     @method('DELETE')
-                                    <button type="submit" class="btn btn-danger" onclick="return confirm('Are you sure you want to delete this admin?')">Delete</button>
+                                    <button type="submit" class="btn btn-sm btn-danger" onclick="return confirm('Are you sure you want to delete this admin?')">Delete</button>
                                 </form>
                             </td>
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="3">No admins found.</td>
+                            <td colspan="4">No admins found.</td>
                         </tr>
                     @endforelse
                 </tbody>
             </table>
-        </div>
     </div>
-</body>
-</html>
+
+    <script>
+        document.addEventListener('click', function (e) {
+            var btn = e.target && e.target.closest('[data-copy-btn]');
+            if (!btn) return;
+
+            var row = btn.closest('td');
+            if (!row) return;
+
+            var input = row.querySelector('[data-login-url]');
+            if (!input) return;
+
+            var text = input.value || '';
+            if (!text) return;
+
+            function onSuccess() {
+                var oldText = btn.textContent;
+                btn.textContent = 'Copied';
+                setTimeout(function () { btn.textContent = oldText; }, 1200);
+            }
+
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(text).then(onSuccess).catch(function () {
+                    input.select();
+                    try {
+                        document.execCommand('copy');
+                        onSuccess();
+                    } catch (err) {}
+                    input.setSelectionRange(0, 0);
+                });
+                return;
+            }
+
+            input.select();
+            try {
+                document.execCommand('copy');
+                onSuccess();
+            } catch (err) {}
+            input.setSelectionRange(0, 0);
+        });
+    </script>
+@endsection

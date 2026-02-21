@@ -25,16 +25,22 @@
 
     <div class="container">
         <div class="card">
-            <h2>{{ $installment->studentFee->enrollment->course->title ?? 'Installment' }}</h2>
-            <p>Installment #{{ $installment->installment_no }}</p>
+            <h2>Next Installment</h2>
+            @if(!empty($courseInstallment))
+                <p>Course Installment #{{ $courseInstallment->installment_no }}</p>
+            @elseif(!empty($computerInstallment))
+                <p>Computer Installment #{{ (int) ($computerInstallment->installment_number ?? 0) ?: '—' }}</p>
+            @endif
             <div class="amount">₹{{ number_format($final_payable ?? 0, 2) }}</div>
             <div class="details">
-                <p><strong>Base Amount:</strong> ₹{{ number_format($base_amount ?? 0, 2) }}</p>
-                @php $lateFee = ($final_payable ?? 0) - ($base_amount ?? 0); @endphp
-                @if($lateFee > 0.01)
-                <p><strong>Late Fee:</strong> ₹{{ number_format($lateFee, 2) }}</p>
+                <p><strong>Course EMI:</strong> ₹{{ number_format((float) ($course_base_amount ?? $course_payable ?? 0), 2) }}</p>
+                @if((float) ($course_late_fee ?? 0) > 0)
+                    <p><strong>Late Fee:</strong> ₹{{ number_format((float) ($course_late_fee ?? 0), 2) }}</p>
                 @endif
-                <p><strong>Final Payable Amount:</strong> ₹{{ number_format($final_payable ?? 0, 2) }}</p>
+                @if(!empty($computerInstallment))
+                    <p><strong>Computer EMI:</strong> ₹{{ number_format((float) ($computer_payable ?? 0), 2) }}</p>
+                @endif
+                <p><strong>Total Payable:</strong> ₹{{ number_format($final_payable ?? 0, 2) }}</p>
             </div>
             <button id="rzp-button" class="btn">Pay Now</button>
         </div>
@@ -46,7 +52,7 @@
             "amount": {{ (int) round(($final_payable ?? 0) * 100) }},
             "currency": "INR",
             "name": "Gavels LMS",
-            "description": "Installment #{{ $installment->installment_no }} - {{ $installment->studentFee->enrollment->course->title ?? 'Installment' }}",
+            "description": "Course + Computer Installment Payment",
             "order_id": "{{ $razorpayOrderId }}",
             "handler": function (response) {
                 window.location.href = "{{ route('student.fees.index') }}?payment=success";

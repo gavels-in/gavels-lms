@@ -13,9 +13,8 @@ class RazorpayController extends Controller
 {
     public function settings()
     {
-        $adminId = 1;
-        $settings = RazorpaySetting::getForAdmin($adminId);
-        return view('admin.razorpay.settings', compact('settings'));
+        $admin = auth()->user();
+        return view('admin.razorpay.settings', ['settings' => $admin]);
     }
 
     public function updateSettings(Request $request)
@@ -41,9 +40,9 @@ class RazorpayController extends Controller
 
         $validated = $validator->validated();
 
-        $keyId = trim((string) $validated['key_id']);
-        $keySecret = trim((string) $validated['key_secret']);
-        $webhookSecret = trim((string) $validated['webhook_secret']);
+        $keyId = trim((string)$validated['key_id']);
+        $keySecret = trim((string)$validated['key_secret']);
+        $webhookSecret = trim((string)$validated['webhook_secret']);
 
         if (str_contains($keyId, ',') || str_contains($keyId, ' ') || str_contains($keyId, "\n") || str_contains($keyId, "\r")) {
             return back()->with('error', 'Key ID must be a single value (e.g., rzp_test_xxx). Do not paste "key_id,key_secret" or combined values.')->withInput();
@@ -57,42 +56,25 @@ class RazorpayController extends Controller
             return back()->with('error', 'Test mode Razorpay keys are not allowed in production.')->withInput();
         }
 
-        $adminId = 1;
+        $admin = auth()->user();
+        $admin->forceFill([
+            'razorpay_key_id' => $keyId,
+            'razorpay_key_secret' => Crypt::encryptString($keySecret),
+            'razorpay_webhook_secret' => Crypt::encryptString($webhookSecret),
+        ])->save();
 
-        $settings = RazorpaySetting::getForAdmin($adminId);
-        if (!$settings) {
-            // Backward compatibility: older DBs may have a single settings row with NULL admin_id.
-            // Reuse that row so admins can actually update the record they see in DB,
-            // and so the webhook (which reads admin_id=1) picks up the latest secret.
-            $settings = RazorpaySetting::whereNull('admin_id')->orderBy('id')->first();
-        }
+        RazorpaySetting::updateOrCreate(
+        ['admin_id' => (int)$admin->id],
+        [
+            'key_id' => $keyId,
+            'key_secret' => Crypt::encryptString($keySecret),
+            'webhook_secret' => Crypt::encryptString($webhookSecret),
+        ]
+        );
 
-        if ($settings) {
-            $settings->admin_id = $adminId;
-            $settings->key_id = $keyId;
-            $settings->key_secret = Crypt::encryptString($keySecret);
-            $settings->webhook_secret = Crypt::encryptString($webhookSecret);
-            $settings->save();
-
-            Log::info('Admin Razorpay settings saved (updated existing row)', [
-                'saved_row_id' => $settings->id,
-                'admin_id' => $settings->admin_id,
-                'updated_at' => optional($settings->updated_at)->toDateTimeString(),
-            ]);
-        } else {
-            $created = RazorpaySetting::create([
-                'admin_id' => $adminId,
-                'key_id' => $keyId,
-                'key_secret' => Crypt::encryptString($keySecret),
-                'webhook_secret' => Crypt::encryptString($webhookSecret),
-            ]);
-
-            Log::info('Admin Razorpay settings saved (created new row)', [
-                'saved_row_id' => $created->id,
-                'admin_id' => $created->admin_id,
-                'updated_at' => optional($created->updated_at)->toDateTimeString(),
-            ]);
-        }
+        Log::info('Admin Razorpay settings saved (users table)', [
+            'admin_id' => (int)$admin->id,
+        ]);
 
         return back()->with('success', 'Razorpay settings updated successfully.');
     }

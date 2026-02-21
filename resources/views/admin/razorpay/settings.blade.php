@@ -47,7 +47,7 @@
 
                 <div class="form-group">
                     <label>Key ID *</label>
-                    <input type="text" name="key_id" value="{{ old('key_id', $settings?->key_id) }}" required>
+                    <input type="text" name="key_id" value="{{ old('key_id', $settings?->razorpay_key_id) }}" required>
                 </div>
 
                 <div class="form-group">
@@ -57,7 +57,7 @@
 
                 <div class="form-group">
                     <label>Webhook Secret *</label>
-                    <input type="password" name="webhook_secret" value="" placeholder="{{ $settings?->webhook_secret ? 'Enter new secret to update' : '' }}" required>
+                    <input type="password" name="webhook_secret" value="" placeholder="{{ $settings?->razorpay_webhook_secret ? 'Enter new secret to update' : '' }}" required>
                 </div>
 
                 <button type="submit" class="btn">Save Settings</button>

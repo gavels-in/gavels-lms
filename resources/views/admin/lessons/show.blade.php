@@ -26,6 +26,13 @@
             <p><strong>Order:</strong> {{ $lesson->order }}</p>
             <p><strong>Free:</strong> {{ $lesson->is_free ? 'Yes' : 'No' }}</p>
             <p><strong>Content URL:</strong> {{ $lesson->content_url }}</p>
+            @if(($lesson->content_type ?? $lesson->type) === 'pdf')
+                <p><strong>Student Download Allowed:</strong> {{ ($lesson->allow_download ?? false) ? 'Yes' : 'No' }}</p>
+                <div style="margin-top: 12px; display:flex; gap:10px; flex-wrap:wrap;">
+                    <a href="{{ route('admin.courses.lessons.pdf.view', [$lesson->course_id, $lesson->id]) }}" class="btn" target="_blank" rel="noopener">View (Read Only)</a>
+                    <a href="{{ route('admin.courses.lessons.pdf.download', [$lesson->course_id, $lesson->id]) }}" class="btn">Download</a>
+                </div>
+            @endif
             <a href="{{ route('admin.courses.lessons.edit', [$lesson->course, $lesson]) }}" class="btn">Edit</a>
         </div>
     </div>

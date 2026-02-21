@@ -39,6 +39,11 @@
                 <div class="alert alert-success">{{ session('success') }}</div>
             @endif
 
+            @php
+                $additionalFeeTotal = (float) ($studentFee->additionalFees->sum('amount') ?? 0);
+                $finalPayable = (float) ($studentFee->total_fee ?? 0) + $additionalFeeTotal;
+            @endphp
+
             <div class="info-row">
                 <span class="info-label">Student:</span>
                 <span>{{ $student->name }}</span>
@@ -48,8 +53,16 @@
                 <span>{{ $studentFee->enrollment?->course?->title ?? '-' }}</span>
             </div>
             <div class="info-row">
-                <span class="info-label">Total Amount:</span>
-                <span>₹{{ number_format($studentFee->total_fee ?? 0, 2) }}</span>
+                <span class="info-label">Base Amount:</span>
+                <span>₹{{ number_format((float) ($studentFee->total_fee ?? 0), 2) }}</span>
+            </div>
+            <div class="info-row">
+                <span class="info-label">Additional Fees:</span>
+                <span>₹{{ number_format($additionalFeeTotal, 2) }}</span>
+            </div>
+            <div class="info-row">
+                <span class="info-label">Final Payable:</span>
+                <span>₹{{ number_format($finalPayable, 2) }}</span>
             </div>
             <div class="info-row">
                 <span class="info-label">Status:</span>

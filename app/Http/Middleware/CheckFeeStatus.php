@@ -39,6 +39,10 @@ class CheckFeeStatus
             abort(403, 'You are not enrolled in this course.');
         }
 
+        if ($enrollment->access_expires_at !== null && $enrollment->access_expires_at->lt(now())) {
+            abort(403, 'Access expired for this course.');
+        }
+
         $studentFee = $enrollment->studentFee;
 
         if (!$studentFee || $studentFee->installments->isEmpty()) {

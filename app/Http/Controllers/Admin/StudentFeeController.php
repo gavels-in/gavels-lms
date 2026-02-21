@@ -20,9 +20,13 @@ class StudentFeeController extends Controller
             abort(404);
         }
 
+        if (auth()->check() && auth()->user()->isAdmin() && (int) ($student->admin_id ?? 0) !== (int) auth()->id()) {
+            abort(403);
+        }
+
         $enrollments = Enrollment::where('user_id', $student->id)
             ->where('status', 'enrolled')
-            ->with(['course.fee', 'studentFee.installments'])
+            ->with(['course.fee', 'studentFee.installments', 'studentFee.additionalFees'])
             ->get();
 
         return view('admin.students.fees.index', compact('student', 'enrollments'));
@@ -37,6 +41,10 @@ class StudentFeeController extends Controller
             abort(404);
         }
 
+        if (auth()->check() && auth()->user()->isAdmin() && (int) ($student->admin_id ?? 0) !== (int) auth()->id()) {
+            abort(403);
+        }
+
         $check = $assignmentService->canAssignCourse($student, $course);
         if (!$check['allowed']) {
             return back()->with('error', $check['message'] ?? 'Course already active.');
@@ -44,15 +52,11 @@ class StudentFeeController extends Controller
 
         $course->load('fee');
         $courseFee = $course->fee;
-        if (!$courseFee) {
-            return back()->with('error', 'Course fee not found.');
-        }
-        if (isset($courseFee->status) && strtolower((string) $courseFee->status) !== 'approved') {
-            return back()->with('error', 'Course fee is not approved yet.');
-        }
 
         $enrollment = $assignmentService->ensureEnrollment($student, $course);
-        $totalFee = (float) ($courseFee->total_fee ?? 0);
+        $totalFee = $courseFee
+            ? (float) ($courseFee->total_fee ?? 0)
+            : (float) ($course->price ?? 0);
         $assignmentService->createStudentFee($enrollment, $totalFee, CourseAssignmentService::STATUS_PENDING);
 
         return back()->with('success', 'Fee assigned successfully.');

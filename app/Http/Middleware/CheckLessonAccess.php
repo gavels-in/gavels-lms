@@ -32,6 +32,10 @@ class CheckLessonAccess
             abort(403, 'You must be enrolled in this course to access this lesson.');
         }
 
+        if ($enrollment->access_expires_at !== null && $enrollment->access_expires_at->lt(now())) {
+            abort(403, 'Access expired for this course.');
+        }
+
         return $next($request);
     }
 }

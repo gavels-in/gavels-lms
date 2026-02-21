@@ -3,22 +3,46 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\AdditionalFee;
 use App\Models\Course;
 use App\Models\Enrollment;
 use App\Models\StudentFee;
+use App\Models\StudentInstallment;
 use App\Models\User;
 use App\Services\CourseAssignmentService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class AdminStudentFeeController extends Controller
 {
+    private function computeStatusForFee(StudentFee $studentFee, float $paidTotal, int $installmentCount): string
+    {
+        $totalFee = (float) ($studentFee->total_fee ?? 0)
+            + (float) AdditionalFee::query()->where('student_fee_id', (int) $studentFee->id)->sum('amount');
+
+        if ($installmentCount <= 0 && $paidTotal <= 0.00001) {
+            return 'pending';
+        }
+        if ($totalFee <= 0.00001 && $paidTotal <= 0.00001) {
+            return 'pending';
+        }
+        if ($totalFee > 0.00001 && $paidTotal >= $totalFee - 0.01) {
+            return 'completed';
+        }
+        if ($paidTotal > 0.00001) {
+            return 'active';
+        }
+
+        return 'pending';
+    }
+
     /**
      * List all student fees (one row per enrollment; a student can have multiple courses).
      * Fetches ALL student_fees via Eloquent relationships — no single-record assumption.
      */
     public function index()
     {
-        $studentFees = StudentFee::with(['enrollment.user', 'enrollment.course', 'installments'])
+        $studentFees = StudentFee::with(['enrollment.user', 'enrollment.course', 'installments', 'additionalFees'])
             ->orderBy('enrollment_id')
             ->orderBy('id')
             ->get();
@@ -28,7 +52,12 @@ class AdminStudentFeeController extends Controller
 
     public function create()
     {
-        $students = User::orderBy('name')->get();
+        $studentsQuery = User::query()->orderBy('name');
+        if (auth()->check() && auth()->user()->isAdmin()) {
+            $studentsQuery->where('role', 'student')->where('admin_id', (int) auth()->id());
+        }
+        $students = $studentsQuery->get();
+
         $courses = Course::orderBy('title')->get();
         return view('admin.student-fees.create', compact('students', 'courses'));
     }
@@ -53,7 +82,7 @@ class AdminStudentFeeController extends Controller
      */
     public function show(StudentFee $studentFee)
     {
-        $studentFee->load(['enrollment.user', 'enrollment.course', 'installments']);
+        $studentFee->load(['enrollment.user', 'enrollment.course', 'installments', 'additionalFees']);
 
         return view('admin.student-fees.show', compact('studentFee'));
     }
@@ -91,30 +120,39 @@ class AdminStudentFeeController extends Controller
         }
 
         $courseFee = $course->fee;
-        if (!$courseFee) {
-            return back()->with('error', 'Course fee template not found.')->withInput();
-        }
-        if (isset($courseFee->status) && strtolower((string) $courseFee->status) !== 'approved') {
-            return back()->with('error', 'Course fee is not approved yet.')->withInput();
-        }
 
         $enrollment = $assignmentService->ensureEnrollment($student, $course);
-        $totalFee = (float) ($courseFee->total_fee ?? 0);
-        $studentFee = $assignmentService->createStudentFee($enrollment, $totalFee, CourseAssignmentService::STATUS_PENDING);
+        $baseTotalFee = $courseFee
+            ? (float) ($courseFee->total_fee ?? 0)
+            : (float) ($course->price ?? 0);
 
-        $totalInstallments = collect($validated['installments'])->sum('amount');
-        if (abs($totalInstallments - $studentFee->total_fee) > 0.01) {
-            return back()->with('error', 'Sum of installments (' . number_format($totalInstallments, 2) . ') must equal total fee (' . number_format($studentFee->total_fee, 2) . ').')->withInput();
+        $totalInstallments = (float) collect($validated['installments'])->sum(function ($row) {
+            return (float) ($row['amount'] ?? 0);
+        });
+        if (abs($totalInstallments - $baseTotalFee) > 0.01) {
+            return back()->with('error', 'Sum of installments (' . number_format($totalInstallments, 2) . ') must equal base course total (' . number_format($baseTotalFee, 2) . ').')->withInput();
         }
 
-        foreach ($validated['installments'] as $index => $row) {
-            $studentFee->installments()->create([
-                'installment_no' => $index + 1,
-                'amount' => (float) $row['amount'],
-                'due_date' => $row['due_date'],
-                'status' => 'pending',
-            ]);
-        }
+        DB::transaction(function () use ($assignmentService, $enrollment, $baseTotalFee, $validated) {
+            $studentFee = $assignmentService->createStudentFee(
+                $enrollment,
+                $baseTotalFee,
+                CourseAssignmentService::STATUS_PENDING
+            );
+
+            foreach ($validated['installments'] as $index => $row) {
+                $baseAmount = max(0, (float) ($row['amount'] ?? 0));
+                $finalAmount = $baseAmount;
+
+                $studentFee->installments()->create([
+                    'installment_no' => $index + 1,
+                    'amount' => $finalAmount,
+                    'base_amount' => $baseAmount,
+                    'due_date' => $row['due_date'],
+                    'status' => 'pending',
+                ]);
+            }
+        });
 
         return redirect()->route('admin.student-fees.index')
             ->with('success', 'Student fee assigned successfully.');
@@ -125,7 +163,7 @@ class AdminStudentFeeController extends Controller
      */
     public function splitIntoInstallments(Request $request, StudentFee $studentFee)
     {
-        $studentFee->loadMissing('enrollment');
+        $studentFee->loadMissing('enrollment.user');
         $studentId = $studentFee->enrollment?->user_id;
         if (!$studentId || !User::where('id', $studentId)->exists()) {
             return back()->withErrors(['student_id' => 'Student record is missing.']);
@@ -141,15 +179,23 @@ class AdminStudentFeeController extends Controller
             'interval_days' => ['required', 'integer', 'min:1'],
         ]);
 
-        // Calculate installment amount
-        $installmentAmount = $studentFee->total_fee / $validated['installment_count'];
+        $baseTotalFee = max(0, (float) ($studentFee->total_fee ?? 0));
+
+        // Calculate installment amount using base fee only.
+        $installmentAmount = $validated['installment_count'] > 0
+            ? $baseTotalFee / (int) $validated['installment_count']
+            : 0;
 
         // Create installments
         $dueDate = \Carbon\Carbon::parse($validated['first_due_date']);
         for ($i = 1; $i <= $validated['installment_count']; $i++) {
+            $baseAmount = max(0, (float) $installmentAmount);
+            $finalAmount = $baseAmount;
+
             $studentFee->installments()->create([
                 'installment_no' => $i,
-                'amount' => $installmentAmount,
+                'amount' => $finalAmount,
+                'base_amount' => $baseAmount,
                 'due_date' => $dueDate->copy(),
                 'status' => 'pending',
             ]);
@@ -161,5 +207,41 @@ class AdminStudentFeeController extends Controller
         $studentFee->update(['status' => 'active']);
 
         return back()->with('success', 'Student fee split into installments successfully.');
+    }
+
+    /**
+     * One-time maintenance: recompute ALL student fee statuses from paid installments.
+     * Safe: updates only StudentFee.status.
+     */
+    public function recomputeAllStatuses()
+    {
+        $updated = 0;
+        $total = 0;
+
+        StudentFee::query()
+            ->select(['id', 'total_fee', 'status'])
+            ->orderBy('id')
+            ->chunkById(200, function ($fees) use (&$updated, &$total) {
+                foreach ($fees as $fee) {
+                    $total++;
+
+                    $paidTotal = (float) StudentInstallment::where('student_fee_id', (int) $fee->id)
+                        ->where('status', 'paid')
+                        ->get()
+                        ->sum(function ($i) {
+                            return (float) ($i->paid_amount ?? $i->amount ?? 0);
+                        });
+
+                    $installmentCount = (int) StudentInstallment::where('student_fee_id', (int) $fee->id)->count();
+                    $newStatus = $this->computeStatusForFee($fee, $paidTotal, $installmentCount);
+
+                    if (($fee->status ?? null) !== $newStatus) {
+                        StudentFee::where('id', (int) $fee->id)->update(['status' => $newStatus]);
+                        $updated++;
+                    }
+                }
+            });
+
+        return back()->with('success', "Recomputed fee statuses. Updated {$updated} of {$total} record(s)." );
     }
 }

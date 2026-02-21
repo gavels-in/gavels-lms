@@ -124,8 +124,10 @@
             <table>
                 <thead>
                     <tr>
-                        <th>Title</th>
+                        <th>Course Title</th>
                         <th>Price</th>
+                        <th>Admission Fee</th>
+                        <th>Duration</th>
                         <th>Status</th>
                         <th>Created By</th>
                         <th>Actions</th>
@@ -136,6 +138,8 @@
                         <tr>
                             <td>{{ $course->title }}</td>
                             <td>${{ number_format($course->price, 2) }}</td>
+                            <td>${{ number_format((float) ($course->admission_fee ?? 0), 2) }}</td>
+                            <td>{{ (int) ($course->duration_months ?? 0) > 0 ? ((int) $course->duration_months . ' days') : '-' }}</td>
                             <td>
                                 <span class="status-{{ $course->status }}">
                                     {{ ucfirst($course->status) }}
@@ -146,7 +150,6 @@
                                 <div class="actions">
                                     <a href="{{ route('admin.courses.show', $course) }}" class="btn btn-secondary">View</a>
                                     <a href="{{ route('admin.courses.edit', $course) }}" class="btn">Edit</a>
-                                    <a href="{{ route('admin.courses.fees.index', $course) }}" class="btn">Fees</a>
                                     <form method="POST" action="{{ route('admin.courses.destroy', $course) }}" style="display: inline;">
                                         @csrf
                                         @method('DELETE')
@@ -157,7 +160,7 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="5" style="text-align: center; padding: 40px; color: #666;">
+                            <td colspan="7" style="text-align: center; padding: 40px; color: #666;">
                                 No courses found. <a href="{{ route('admin.courses.create') }}">Create one</a>
                             </td>
                         </tr>

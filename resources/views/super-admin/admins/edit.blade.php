@@ -1,60 +1,44 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Edit Admin - Super Admin Dashboard</title>
-    <style>
-        * { margin: 0; padding: 0; box-sizing: border-box; }
-        body { font-family: sans-serif; background: #f5f5f5; }
-        .header { background: white; padding: 20px; margin-bottom: 20px; }
-        .container { max-width: 800px; margin: 0 auto; padding: 20px; }
-        .card { background: white; padding: 20px; border-radius: 4px; }
-        .form-group { margin-bottom: 15px; }
-        label { display: block; margin-bottom: 5px; }
-        input { width: 100%; padding: 8px; border: 1px solid #ddd; border-radius: 4px; }
-        .btn { padding: 10px 20px; background: #4a90e2; color: white; border: none; border-radius: 4px; cursor: pointer; text-decoration: none; display: inline-block; }
-        .error { color: #dc3545; font-size: 12px; }
-    </style>
-</head>
-<body>
-    <div class="header">
-        <h1>Edit Admin</h1>
-        <a href="{{ route('super-admin.admins.index') }}" class="btn">Back</a>
-    </div>
+@extends('super-admin.layouts.app')
 
-    <div class="container">
-        <div class="card">
+@section('title', 'Edit Admin - Super Admin')
+@section('topbar_title', 'Edit Admin')
+@section('topbar_subtitle', 'Update admin account details')
+
+@section('content')
+    <div class="card" style="max-width: 860px; margin: 0 auto;">
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:0.75rem; margin-bottom:1rem;">
+            <h1 style="font-size:1.2rem;">Edit Admin</h1>
+            <a href="{{ route('super-admin.admins.index') }}" class="btn btn-outline">Back</a>
+        </div>
+
             <form method="POST" action="{{ route('super-admin.admins.update', $admin) }}">
                 @csrf
                 @method('PUT')
 
                 <div class="form-group">
                     <label>Name *</label>
-                    <input type="text" name="name" value="{{ old('name', $admin->name) }}" required>
+                    <input class="form-control" type="text" name="name" value="{{ old('name', $admin->name) }}" required>
                     @error('name')<div class="error">{{ $message }}</div>@enderror
                 </div>
 
                 <div class="form-group">
                     <label>Email *</label>
-                    <input type="email" name="email" value="{{ old('email', $admin->email) }}" required>
+                    <input class="form-control" type="email" name="email" value="{{ old('email', $admin->email) }}" required>
                     @error('email')<div class="error">{{ $message }}</div>@enderror
                 </div>
 
                 <div class="form-group">
                     <label>Password (leave blank to keep current)</label>
-                    <input type="password" name="password">
+                    <input class="form-control" type="password" name="password">
                     @error('password')<div class="error">{{ $message }}</div>@enderror
                 </div>
 
                 <div class="form-group">
                     <label>Confirm Password</label>
-                    <input type="password" name="password_confirmation">
+                    <input class="form-control" type="password" name="password_confirmation">
                 </div>
 
-                <button type="submit" class="btn">Update Admin</button>
+                <button type="submit" class="btn btn-primary">Update Admin</button>
             </form>
-        </div>
     </div>
-</body>
-</html>
+@endsection

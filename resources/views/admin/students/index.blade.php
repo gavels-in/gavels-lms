@@ -37,7 +37,8 @@
                     <tr>
                         <th>ID</th>
                         <th>Name</th>
-                        <th>Email</th>
+                        <th>Course</th>
+                        <th>Mobile No.</th>
                         <th>Actions</th>
                     </tr>
                 </thead>
@@ -46,15 +47,24 @@
                         <tr>
                             <td>{{ $student->id }}</td>
                             <td>{{ $student->name }}</td>
-                            <td>{{ $student->email }}</td>
                             <td>
-                                <a href="{{ route('admin.students.show', $student) }}" class="btn">View</a>
+                                @if($student->enrollments->count() > 0)
+                                    {{ $student->enrollments->pluck('course.title')->filter()->join(', ') }}
+                                @else
+                                    -
+                                @endif
+                            </td>
+                            <td>{{ $student->mobile_number ?? '-' }}</td>
+                            <td>
+                                @php $hasEnrollment = (int) ($student->enrollments_count ?? 0) > 0; @endphp
+                                <a href="{{ route('admin.students.show', $student) }}" class="btn {{ $hasEnrollment ? '' : 'btn-danger' }}">View</a>
+                                <a href="{{ route('admin.students.edit', $student) }}" class="btn">Edit</a>
                                 <a href="{{ route('admin.students.assign-course', $student) }}" class="btn">Assign Course</a>
                             </td>
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="4">No students found.</td>
+                            <td colspan="5">No students found.</td>
                         </tr>
                     @endforelse
                 </tbody>

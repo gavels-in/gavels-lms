@@ -140,12 +140,28 @@
                 </div>
 
                 <div class="form-group">
+                    <label for="admission_fee">Admission Fee</label>
+                    <input type="number" id="admission_fee" name="admission_fee" step="0.01" min="0" value="{{ old('admission_fee', $course->admission_fee ?? 0) }}">
+                    @error('admission_fee')
+                        <div class="error">{{ $message }}</div>
+                    @enderror
+                </div>
+
+                <div class="form-group">
                     <label for="status">Status *</label>
                     <select id="status" name="status" required>
                         <option value="active" {{ old('status', $course->status) === 'active' ? 'selected' : '' }}>Active</option>
                         <option value="inactive" {{ old('status', $course->status) === 'inactive' ? 'selected' : '' }}>Inactive</option>
                     </select>
                     @error('status')
+                        <div class="error">{{ $message }}</div>
+                    @enderror
+                </div>
+
+                <div class="form-group">
+                    <label for="duration_months">Course Duration (in days) *</label>
+                    <input type="number" id="duration_months" name="duration_months" min="1" max="3650" value="{{ old('duration_months', $course->duration_months ?? 365) }}" required>
+                    @error('duration_months')
                         <div class="error">{{ $message }}</div>
                     @enderror
                 </div>

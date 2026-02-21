@@ -22,18 +22,25 @@ class CourseController extends Controller
 
     public function store(Request $request)
     {
+        $user = Auth::user();
+
         $validated = $request->validate([
             'title' => ['required', 'string', 'max:255'],
             'description' => ['required', 'string'],
             'price' => ['required', 'numeric', 'min:0'],
+            'admission_fee' => ['nullable', 'numeric', 'min:0'],
             'status' => ['required', 'in:active,inactive'],
+            'duration_months' => ['required', 'integer', 'min:1', 'max:3650'],
         ]);
 
         Course::create([
+            'institute_id' => (int) ($user->institute_id ?? 0) ?: null,
             'title' => $validated['title'],
             'description' => $validated['description'],
             'price' => $validated['price'],
+            'admission_fee' => (float) ($validated['admission_fee'] ?? 0),
             'status' => $validated['status'],
+            'duration_months' => $validated['duration_months'],
             'created_by' => Auth::id(),
         ]);
 
@@ -57,8 +64,12 @@ class CourseController extends Controller
             'title' => ['required', 'string', 'max:255'],
             'description' => ['required', 'string'],
             'price' => ['required', 'numeric', 'min:0'],
+            'admission_fee' => ['nullable', 'numeric', 'min:0'],
             'status' => ['required', 'in:active,inactive'],
+            'duration_months' => ['required', 'integer', 'min:1', 'max:3650'],
         ]);
+
+        $validated['admission_fee'] = (float) ($validated['admission_fee'] ?? 0);
 
         $course->update($validated);
 

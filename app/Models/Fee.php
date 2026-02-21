@@ -15,13 +15,13 @@ class Fee extends Model
 
     protected $fillable = [
         'course_id',
-        'total_fee',
+        'total_amount',
     ];
 
     protected function casts(): array
     {
         return [
-            'total_fee' => 'decimal:2',
+            'total_amount' => 'decimal:2',
             'created_at' => 'datetime',
         ];
     }
@@ -39,7 +39,23 @@ class Fee extends Model
      */
     public function getTotalAmountAttribute()
     {
-        return $this->total_fee;
+        return $this->attributes['total_amount'] ?? null;
+    }
+
+    /**
+     * Backward compatibility: expose total_fee as alias to total_amount.
+     */
+    public function getTotalFeeAttribute()
+    {
+        return $this->attributes['total_amount'] ?? null;
+    }
+
+    /**
+     * Backward compatibility: allow setting total_fee (writes to total_amount).
+     */
+    public function setTotalFeeAttribute($value): void
+    {
+        $this->attributes['total_amount'] = $value;
     }
     // Access installments through StudentFee model instead
     // public function installments(): HasMany

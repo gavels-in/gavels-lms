@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\AuditLog;
 use App\Models\Installment;
 use App\Models\Payment;
 use Illuminate\Http\Request;
@@ -22,6 +23,8 @@ class InstallmentController extends Controller
      */
     public function markPaid(Request $request, Installment $installment)
     {
+        $oldValue = $installment->only(['id', 'status', 'paid_amount', 'paid_at']);
+
         // ❌ Already paid protection
         if ($installment->status === 'paid') {
             return back()->with('error', 'This installment is already marked as paid.');
@@ -48,6 +51,7 @@ class InstallmentController extends Controller
 
             // 2️⃣ Create payment record (ledger entry)
             Payment::create([
+                'admin_id'       => (int) Auth::id(),
                 'user_id'        => Auth::id(),
                 'installment_id'=> $installment->id,
                 'amount'         => (float) $validated['paid_amount'],
@@ -65,6 +69,10 @@ class InstallmentController extends Controller
              */
         });
 
+        $installment->refresh();
+        $newValue = $installment->only(['id', 'status', 'paid_amount', 'paid_at']);
+        AuditLog::logAction('manual_payment_mark', 'Installment', (int) $installment->id, $oldValue, $newValue);
+
         return back()->with('success', 'Installment marked as paid successfully.');
     }
 
@@ -78,6 +86,8 @@ class InstallmentController extends Controller
      */
     public function markUnpaid(Installment $installment)
     {
+        $oldValue = $installment->only(['id', 'status', 'paid_amount', 'paid_at']);
+
         // ❌ Already pending protection
         if ($installment->status === 'pending') {
             return back()->with('error', 'This installment is already unpaid.');
@@ -105,6 +115,10 @@ class InstallmentController extends Controller
              * based on due_date vs today.
              */
         });
+
+        $installment->refresh();
+        $newValue = $installment->only(['id', 'status', 'paid_amount', 'paid_at']);
+        AuditLog::logAction('manual_payment_unmark', 'Installment', (int) $installment->id, $oldValue, $newValue);
 
         return back()->with('success', 'Installment marked as unpaid successfully.');
     }

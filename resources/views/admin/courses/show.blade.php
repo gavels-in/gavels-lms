@@ -119,7 +119,7 @@
                 {{ $course->description }}
             </div>
             <div class="actions">
-                <a href="{{ route('admin.courses.lessons.index', $course) }}" class="btn">Manage Lessons</a>
+                <a href="{{ route('admin.courses.sections.index', $course) }}" class="btn">Manage Sections</a>
                 <a href="{{ route('admin.courses.edit', $course) }}" class="btn">Edit</a>
                 @include('admin.partials.back-button', ['back' => route('admin.courses.index')])
             </div>

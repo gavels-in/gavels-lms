@@ -55,11 +55,40 @@
                         </div>
 
                         @if($studentFee)
+                            @php
+                                $additionalFee = (float) ($studentFee->additionalFees->sum('amount') ?? 0);
+                                $finalPayable = (float) ($studentFee->total_fee ?? 0) + $additionalFee;
+                            @endphp
                             <div style="margin-bottom: 10px;">
-                                <strong>Fee Amount:</strong> ₹{{ number_format($studentFee->total_fee ?? 0, 2) }}
+                                <strong>Base Fee:</strong> ₹{{ number_format((float) ($studentFee->total_fee ?? 0), 2) }}
                             </div>
                             <div style="margin-bottom: 10px;">
-                                <strong>Fee Status:</strong> {{ ucfirst($studentFee->status) }}
+                                <strong>Additional Fees:</strong> ₹{{ number_format($additionalFee, 2) }}
+                            </div>
+                            <div style="margin-bottom: 10px;">
+                                <strong>Final Payable:</strong> ₹{{ number_format($finalPayable, 2) }}
+                            </div>
+                            <div style="margin-bottom: 10px;">
+                                @php
+                                    $paidAmount = $studentFee->installments->where('status', 'paid')->sum(function($installment) {
+                                        return $installment->paid_amount ?? 0;
+                                    });
+                                    $totalFee = $finalPayable;
+                                    $installmentCount = (int) ($studentFee->installments?->count() ?? 0);
+                                    $derivedStatus = strtolower((string) ($studentFee->status ?? ''));
+                                    if ($installmentCount <= 0 && $paidAmount <= 0.00001) {
+                                        $derivedStatus = 'pending';
+                                    } elseif ($totalFee <= 0.00001 && $paidAmount <= 0.00001) {
+                                        $derivedStatus = 'pending';
+                                    } elseif ($totalFee > 0.00001 && $paidAmount >= $totalFee - 0.01) {
+                                        $derivedStatus = 'completed';
+                                    } elseif ($paidAmount > 0.00001) {
+                                        $derivedStatus = 'active';
+                                    } elseif ($derivedStatus === '') {
+                                        $derivedStatus = 'pending';
+                                    }
+                                @endphp
+                                <strong>Fee Status:</strong> {{ ucfirst($derivedStatus !== '' ? $derivedStatus : '-') }}
                             </div>
 
                             @if($studentFee->installments->count() > 0)
